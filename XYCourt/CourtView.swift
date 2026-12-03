@@ -24,23 +24,26 @@ struct CourtView: View {
 
     private func player(_ id: Int) -> some View {
         let hasBall = frame.owner == id
+        let halfSize = BoardStyle.playerSize / 2
         return Text(String(id))
             .font(BoardStyle.playerNumber)
             .foregroundStyle(palette.background)
             .frame(width: BoardStyle.playerSize, height: BoardStyle.playerSize)
             .background(hasBall ? palette.strongAccent : palette.ink)
-            .overlay(alignment: .topTrailing) {
+            .overlay {
                 if hasBall {
                     Image(systemName: "basketball.fill")
                         .font(.system(size: 16))
                         .foregroundStyle(palette.strongAccent)
-                        .padding(2)
+                        .frame(width: 20, height: 20)
                         .background(palette.background, in: Circle())
-                        .offset(x: 8, y: -8)
-                        .accessibilityHidden(true)
+                        .offset(x: halfSize, y: -halfSize)
+                        .allowsHitTesting(false)
                 }
             }
             .frame(width: BoardStyle.touchSize, height: BoardStyle.touchSize)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel("Игрок \(id)" + (hasBall ? ", с мячом" : ""))
     }
 
