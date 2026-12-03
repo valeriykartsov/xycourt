@@ -2,17 +2,13 @@ import SwiftUI
 
 struct CourtView: View {
     let frame: Frame
-    @Environment(\.colorScheme) private var theme
-    private var accent: Color {
-        theme == .dark ? Color(red: 1, green: 120/255, blue: 144/255)
-                       : Color(red: 193/255, green: 0, blue: 35/255)
-    }
+    let palette: BoardPalette
 
     var body: some View {
         GeometryReader { geo in
             let unit = min(geo.size.width / 15, geo.size.height / 28)
             ZStack(alignment: .topLeading) {
-                markings(unit: unit).stroke(Color.secondary, lineWidth: 1)
+                markings(unit: unit).stroke(palette.courtLine, lineWidth: 1)
                 ForEach(frame.players.keys.sorted(), id: \.self) { id in
                     if let p = frame.players[id] {
                         player(id)
@@ -27,20 +23,23 @@ struct CourtView: View {
 
     private func player(_ id: Int) -> some View {
         let hasBall = frame.owner == id
-        let contrast: Color = theme == .dark ? .black : .white
-        return Text(String(id)).bold()
-            .foregroundStyle(contrast)
-            .frame(width: 30, height: 30)
-            .background(hasBall ? accent : Color.primary)
+        return Text(String(id))
+            .font(BoardStyle.playerNumber)
+            .foregroundStyle(palette.background)
+            .frame(width: BoardStyle.playerSize, height: BoardStyle.playerSize)
+            .background(hasBall ? palette.strongAccent : palette.ink)
             .overlay(alignment: .topTrailing) {
                 if hasBall {
                     Image(systemName: "basketball.fill")
-                        .foregroundStyle(accent)
-                        .background(contrast, in: Circle())
-                        .offset(x: 7, y: -7)
+                        .font(.system(size: 16))
+                        .foregroundStyle(palette.strongAccent)
+                        .padding(2)
+                        .background(palette.background, in: Circle())
+                        .offset(x: 8, y: -8)
+                        .accessibilityHidden(true)
                 }
             }
-            .frame(width: 44, height: 44)
+            .frame(width: BoardStyle.touchSize, height: BoardStyle.touchSize)
             .accessibilityLabel("Игрок \(id)" + (hasBall ? ", с мячом" : ""))
     }
 

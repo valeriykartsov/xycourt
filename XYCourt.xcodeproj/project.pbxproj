@@ -15,6 +15,11 @@
 		5A32824134F68485F7B3E548 /* XYCourtApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76968D9FCB8F217CC81126D /* XYCourtApp.swift */; };
 		6975A8DB707BBFD31BC769D6 /* CourtView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE7E4483DBCE59FF905200E2 /* CourtView.swift */; };
 		6B2AB63AB8520EA315BC6A62 /* PlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA1849C72BB52A51C2F6D2C /* PlayTests.swift */; };
+		809C181315B74ADF86B60211 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 809C181315B74ADF86B60111 /* DesignSystem.swift */; };
+		809C181315B74ADF86B60212 /* Plex-400.otf in Resources */ = {isa = PBXBuildFile; fileRef = 809C181315B74ADF86B60112 /* Plex-400.otf */; };
+		809C181315B74ADF86B60213 /* Plex-600.otf in Resources */ = {isa = PBXBuildFile; fileRef = 809C181315B74ADF86B60113 /* Plex-600.otf */; };
+		809C181315B74ADF86B60214 /* Plex-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 809C181315B74ADF86B60114 /* Plex-OFL.txt */; };
+		809C181315B74ADF86B60215 /* Plex-notice.txt in Resources */ = {isa = PBXBuildFile; fileRef = 809C181315B74ADF86B60115 /* Plex-notice.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -38,6 +43,11 @@
 		CA5889D302A11B3AB8D1CCD0 /* PressBreak.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PressBreak.json; sourceTree = "<group>"; };
 		D76968D9FCB8F217CC81126D /* XYCourtApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XYCourtApp.swift; sourceTree = "<group>"; };
 		DE7E4483DBCE59FF905200E2 /* CourtView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourtView.swift; sourceTree = "<group>"; };
+		809C181315B74ADF86B60111 /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
+		809C181315B74ADF86B60112 /* Plex-400.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/Plex-400.otf; sourceTree = "<group>"; };
+		809C181315B74ADF86B60113 /* Plex-600.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/Plex-600.otf; sourceTree = "<group>"; };
+		809C181315B74ADF86B60114 /* Plex-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ../Licenses/Plex-OFL.txt; sourceTree = "<group>"; };
+		809C181315B74ADF86B60115 /* Plex-notice.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ../Licenses/Plex-notice.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -68,6 +78,11 @@
 				809C181315B74ADF86B60103 /* PlaySession.swift */,
 				809C181315B74ADF86B60102 /* BundledPlaySource.swift */,
 				CA5889D302A11B3AB8D1CCD0 /* PressBreak.json */,
+				809C181315B74ADF86B60115 /* Plex-notice.txt */,
+				809C181315B74ADF86B60114 /* Plex-OFL.txt */,
+				809C181315B74ADF86B60113 /* Plex-600.otf */,
+				809C181315B74ADF86B60112 /* Plex-400.otf */,
+				809C181315B74ADF86B60111 /* DesignSystem.swift */,
 			);
 			path = XYCourt;
 			sourceTree = "<group>";
@@ -180,6 +195,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				3D49F4B1B534C0CCF635B0CA /* PressBreak.json in Resources */,
+				809C181315B74ADF86B60215 /* Plex-notice.txt in Resources */,
+				809C181315B74ADF86B60214 /* Plex-OFL.txt in Resources */,
+				809C181315B74ADF86B60213 /* Plex-600.otf in Resources */,
+				809C181315B74ADF86B60212 /* Plex-400.otf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -200,6 +219,7 @@
 			files = (
 				5A32824134F68485F7B3E548 /* XYCourtApp.swift in Sources */,
 				809C181315B74ADF86B60201 /* BoardView.swift in Sources */,
+				809C181315B74ADF86B60211 /* DesignSystem.swift in Sources */,
 				6975A8DB707BBFD31BC769D6 /* CourtView.swift in Sources */,
 				3A4EDDCFB3B84FBCD4324E25 /* Play.swift in Sources */,
 				809C181315B74ADF86B60203 /* PlaySession.swift in Sources */,
