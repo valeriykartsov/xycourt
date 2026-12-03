@@ -20,7 +20,7 @@ enum BoardAccent: String, CaseIterable, Identifiable {
 
     fileprivate var shades: (light: UInt32, dark: UInt32, lightText: UInt32, darkText: UInt32) {
         switch self {
-        case .red: (0xE81835, 0xFF3D57, 0xC10023, 0xFF7890)
+        case .red: (0xF2173E, 0xFF4962, 0xC10023, 0xFF7890)
         case .orange: (0xEF5000, 0xFF7600, 0xB13800, 0xFF9A45)
         case .blue: (0x0055FF, 0x5795FF, 0x0047D0, 0x91BAFF)
         case .green: (0x5C9400, 0xB4FF00, 0x3E6E00, 0xC1FF49)
@@ -41,7 +41,8 @@ struct BoardPalette {
     var separator: Color { Color(hex: dark ? 0x505258 : 0xDFE1E5) }
     var highlight: Color { Color(hex: dark ? accent.shades.dark : accent.shades.light) }
     var strongAccent: Color { Color(hex: dark ? accent.shades.darkText : accent.shades.lightText) }
-    var courtLine: Color { ink.opacity(0.24) }
+    var courtLine: Color { Color(hex: dark ? 0x737881 : 0x8D929B) }
+    var courtDot: Color { Color(hex: dark ? 0x575960 : 0xBDC1C9) }
 }
 
 enum BoardStyle {
