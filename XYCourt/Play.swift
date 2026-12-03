@@ -1,6 +1,6 @@
 import Foundation
 
-struct Position: Decodable, Equatable {
+struct Position: Codable, Equatable {
     let x: Double
     let y: Double
 
@@ -12,19 +12,28 @@ struct Position: Decodable, Equatable {
             throw PlayError.invalid
         }
     }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.unkeyedContainer()
+        try values.encode(x)
+        try values.encode(y)
+    }
 }
 
-enum PlayError: Error { case invalid }
+enum PlayError: Error, Equatable {
+    case invalid
+    case unsupportedSchemaVersion(Int)
+}
 
-struct Action: Decodable {
-    enum Kind: String, Decodable { case pass, handoff, move, dribble, screen }
+struct Action: Codable {
+    enum Kind: String, Codable { case pass, handoff, move, dribble, screen }
     let type: Kind
     let player: Int
     let path: [Position]?
     let to: Int?
 }
 
-struct Step: Decodable {
+struct Step: Codable {
     let members: [Action]
 
     private enum Keys: String, CodingKey { case type, actions }
@@ -41,6 +50,16 @@ struct Step: Decodable {
             guard (2...5).contains(members.count) else { throw PlayError.invalid }
         } else {
             members = [try Action(from: decoder)]
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        if members.count == 1, let action = members.first {
+            try action.encode(to: encoder)
+        } else {
+            var values = encoder.container(keyedBy: Keys.self)
+            try values.encode("group", forKey: .type)
+            try values.encode(members, forKey: .actions)
         }
     }
 }
@@ -82,8 +101,10 @@ struct Frame: Equatable {
     }
 }
 
-struct Play: Decodable {
-    struct Court: Decodable {
+struct Play: Codable {
+    static let currentSchemaVersion = 3
+
+    struct Court: Codable {
         let width: Int
         let length: Int
         let units: String
@@ -98,7 +119,10 @@ struct Play: Decodable {
     let actions: [Step]
 
     func frames() throws -> [Frame] {
-        guard schemaVersion == 3, court.width == 15, court.length == 28,
+        guard schemaVersion == Self.currentSchemaVersion else {
+            throw PlayError.unsupportedSchemaVersion(schemaVersion)
+        }
+        guard court.width == 15, court.length == 28,
               court.units == "m", court.origin == "top-left" else { throw PlayError.invalid }
         if confirmed {
             guard Set(players.keys) == Set(1...5), let owner, players[owner] != nil
@@ -118,5 +142,60 @@ struct Play: Decodable {
     func appending(_ step: Step) -> Play {
         Play(schemaVersion: schemaVersion, court: court, name: name, players: players,
              owner: owner, confirmed: confirmed, actions: actions + [step])
+    }
+}
+
+extension Play {
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, court, name, players, owner, confirmed, actions
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try values.decode(Int.self, forKey: .schemaVersion)
+        guard schemaVersion == Self.currentSchemaVersion else {
+            throw PlayError.unsupportedSchemaVersion(schemaVersion)
+        }
+        court = try values.decode(Court.self, forKey: .court)
+        name = try values.decode(String.self, forKey: .name)
+        let positions = try values.decode([String: Position].self, forKey: .players)
+        var startingPlayers: [Int: Position] = [:]
+        for (key, position) in positions {
+            guard let number = Int(key), (1...5).contains(number), String(number) == key else {
+                throw PlayError.invalid
+            }
+            startingPlayers[number] = position
+        }
+        players = startingPlayers
+        owner = try values.decodeIfPresent(Int.self, forKey: .owner)
+        confirmed = try values.decode(Bool.self, forKey: .confirmed)
+        actions = try values.decode([Step].self, forKey: .actions)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(schemaVersion, forKey: .schemaVersion)
+        try values.encode(court, forKey: .court)
+        try values.encode(name, forKey: .name)
+        let positions = Dictionary(uniqueKeysWithValues: players.map { (String($0.key), $0.value) })
+        try values.encode(positions, forKey: .players)
+        try values.encode(owner, forKey: .owner)
+        try values.encode(confirmed, forKey: .confirmed)
+        try values.encode(actions, forKey: .actions)
+    }
+}
+
+enum PlayJSON {
+    static func decode(_ data: Data) throws -> Play {
+        let play = try JSONDecoder().decode(Play.self, from: data)
+        _ = try play.frames()
+        return play
+    }
+
+    static func encode(_ play: Play) throws -> Data {
+        _ = try play.frames()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(play)
     }
 }

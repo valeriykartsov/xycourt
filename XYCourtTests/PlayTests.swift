@@ -109,17 +109,99 @@ final class PlayTests: XCTestCase {
           "name": "Пустая доска", "players": {}, "owner": null, "confirmed": false, "actions": []
         }
         """
-        let empty = try JSONDecoder().decode(Play.self, from: Data(emptyBoardJSON.utf8))
+        let empty = try PlayJSON.decode(Data(emptyBoardJSON.utf8))
         var session = try PlaySession(play: empty)
         XCTAssertEqual(session.frames, [Frame(players: [:], owner: nil)])
-        var saved: Play?
-        try session.saveAndExit { saved = $0 }
-        XCTAssertEqual(saved?.schemaVersion, 3)
-        XCTAssertEqual(saved?.confirmed, false)
+        try session.saveAndExit { saved in
+            let data = try PlayJSON.encode(saved)
+            let json = try jsonObject(data)
+            XCTAssertEqual(json["schemaVersion"] as? Int, 3)
+            XCTAssertEqual(json["confirmed"] as? Bool, false)
+            XCTAssertTrue(json["owner"] is NSNull)
+            XCTAssertTrue(try XCTUnwrap(json["players"] as? [String: Any]).isEmpty)
+            XCTAssertTrue(try XCTUnwrap(json["actions"] as? [Any]).isEmpty)
+            XCTAssertEqual(try PlayJSON.decode(data).frames(), [Frame(players: [:], owner: nil)])
+        }
 
         let oldJSON = emptyBoardJSON.replacingOccurrences(of: "\"schemaVersion\": 3", with: "\"schemaVersion\": 2")
-        let old = try JSONDecoder().decode(Play.self, from: Data(oldJSON.utf8))
-        XCTAssertThrowsError(try PlaySession(play: old))
+        XCTAssertThrowsError(try PlayJSON.decode(Data(oldJSON.utf8))) { error in
+            XCTAssertEqual(error as? PlayError, .unsupportedSchemaVersion(2))
+        }
+    }
+
+    func testJSONRoundTripPreservesDemoAndGroupOrder() throws {
+        let demo = try BundledPlaySource.load()
+        let data = try PlayJSON.encode(demo)
+        let json = try jsonObject(data)
+        let players = try XCTUnwrap(json["players"] as? [String: [Double]])
+        XCTAssertEqual(Set(players.keys), Set(["1", "2", "3", "4", "5"]))
+        XCTAssertEqual(players["4"], [7, 15])
+        let steps = try XCTUnwrap(json["actions"] as? [[String: Any]])
+        let group = try XCTUnwrap(steps.first)
+        XCTAssertEqual(group["type"] as? String, "group")
+        let members = try XCTUnwrap(group["actions"] as? [[String: Any]])
+        XCTAssertEqual(members.compactMap { $0["player"] as? Int }, [4, 2, 1])
+        XCTAssertEqual(members[0]["path"] as? [[Double]], [[7, 15], [6, 16], [5.6, 18], [6, 19]])
+        XCTAssertEqual(members[2]["type"] as? String, "pass")
+        XCTAssertEqual(members[2]["to"] as? Int, 4)
+        XCTAssertNil(members[2]["path"])
+        XCTAssertEqual(steps.dropFirst().compactMap { $0["type"] as? String },
+                       ["dribble", "handoff", "screen", "dribble"])
+        XCTAssertEqual(steps[2]["to"] as? Int, 3)
+
+        let originalFrames = try demo.frames()
+        XCTAssertEqual(try PlayJSON.decode(data).frames(), originalFrames)
+        var reordered = json
+        var reorderedSteps = steps
+        reorderedSteps[0]["actions"] = Array(members.reversed())
+        reordered["actions"] = reorderedSteps
+        let reorderedPlay = try PlayJSON.decode(JSONSerialization.data(withJSONObject: reordered))
+        XCTAssertEqual(reorderedPlay.actions[0].members.map(\.player), [1, 2, 4])
+        let frames = try reorderedPlay.frames()
+        XCTAssertEqual(frames, originalFrames)
+        XCTAssertEqual(frames[1].owner, 4)
+        XCTAssertEqual(frames[1].players[4]?.x, 6)
+        XCTAssertEqual(frames[1].players[4]?.y, 19)
+    }
+
+    func testJSONRejectsInvalidPositionsAndGroups() throws {
+        let json = try jsonObject(PlayJSON.encode(BundledPlaySource.load()))
+        let steps = try XCTUnwrap(json["actions"] as? [[String: Any]])
+        let members = try XCTUnwrap(steps.first?["actions"] as? [[String: Any]])
+        var players = try XCTUnwrap(json["players"] as? [String: [Double]])
+        for invalidPosition in [[16.0, 15], [7, 15, 0]] {
+            players["4"] = invalidPosition
+            var invalid = json
+            invalid["players"] = players
+            XCTAssertThrowsError(try PlayJSON.decode(JSONSerialization.data(withJSONObject: invalid)))
+        }
+
+        var pass = members[2]
+        pass["to"] = 6
+        let invalidGroups = [
+            [members[0]],
+            [members[0], members[0]],
+            [members[0], pass],
+            [members[0], ["type": "group", "actions": members]]
+        ]
+        for group in invalidGroups {
+            var invalid = json
+            invalid["actions"] = [["type": "group", "actions": group]]
+            XCTAssertThrowsError(try PlayJSON.decode(JSONSerialization.data(withJSONObject: invalid)))
+        }
+    }
+
+    func testJSONRejectsEncodingInvalidHistory() throws {
+        let demo = try BundledPlaySource.load()
+        let move = demo.actions[0].members[0]
+        let duplicate = try Step(members: [move, move])
+        XCTAssertThrowsError(try PlayJSON.encode(demo.appending(duplicate))) { error in
+            XCTAssertEqual(error as? PlayError, .invalid)
+        }
+    }
+
+    private func jsonObject(_ data: Data) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
     private func makeSession(from sample: Play) throws -> PlaySession {

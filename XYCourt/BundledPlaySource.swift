@@ -5,6 +5,6 @@ enum BundledPlaySource {
         guard let url = bundle.url(forResource: "PressBreak", withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
-        return try JSONDecoder().decode(Play.self, from: Data(contentsOf: url))
+        return try PlayJSON.decode(Data(contentsOf: url))
     }
 }
