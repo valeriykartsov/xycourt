@@ -29,6 +29,11 @@ struct Step: Decodable {
 
     private enum Keys: String, CodingKey { case type, actions }
 
+    init(members: [Action]) throws {
+        guard (1...5).contains(members.count) else { throw PlayError.invalid }
+        self.members = members
+    }
+
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: Keys.self)
         if try values.decode(String.self, forKey: .type) == "group" {
@@ -110,9 +115,8 @@ struct Play: Decodable {
         return result
     }
 
-    static func sample(in bundle: Bundle = .main) throws -> Play {
-        guard let url = bundle.url(forResource: "PressBreak", withExtension: "json")
-        else { throw PlayError.invalid }
-        return try JSONDecoder().decode(Play.self, from: Data(contentsOf: url))
+    func appending(_ step: Step) -> Play {
+        Play(schemaVersion: schemaVersion, court: court, name: name, players: players,
+             owner: owner, confirmed: confirmed, actions: actions + [step])
     }
 }
