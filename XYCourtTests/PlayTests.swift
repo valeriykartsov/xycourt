@@ -7,9 +7,82 @@ final class PlayTests: XCTestCase {
         let frames = try play.frames()
         XCTAssertEqual(frames.count, 6)
         XCTAssertEqual(frames.compactMap(\.owner), [1, 4, 4, 3, 3, 3])
-        XCTAssertEqual(frames[1].players[4]?.y, 19)
-        let reverse = Array(play.actions[0].members.reversed())
-        XCTAssertEqual(try frames[0].applying(reverse), frames[1])
+
+        var positions: [Int: [Double]] = [
+            1: [4, 23], 2: [12, 20], 3: [12, 9.9], 4: [7, 15], 5: [4, 4]
+        ]
+        XCTAssertEqual(frames[0].players.mapValues { [$0.x, $0.y] }, positions)
+
+        positions[2] = [12, 14]
+        positions[4] = [6, 19]
+        XCTAssertEqual(frames[1].players.mapValues { [$0.x, $0.y] }, positions)
+
+        positions[4] = [10.5, 8.8]
+        XCTAssertEqual(frames[2].players.mapValues { [$0.x, $0.y] }, positions)
+        XCTAssertEqual(frames[3].players, frames[2].players)
+
+        positions[5] = [8.8, 5.8]
+        XCTAssertEqual(frames[4].players.mapValues { [$0.x, $0.y] }, positions)
+
+        positions[3] = [8, 3]
+        XCTAssertEqual(frames[5].players.mapValues { [$0.x, $0.y] }, positions)
+    }
+
+    func testHistoryRejectsPathStartingAtOldPosition() throws {
+        let sample = try BundledPlaySource.load()
+        let group = sample.actions[0]
+        let staleMove = try XCTUnwrap(group.members.first { $0.player == 2 })
+        let start = try makeSession(from: sample).play
+        let history = try start.appending(group).appending(Step(members: [staleMove]))
+
+        XCTAssertThrowsError(try history.frames()) { error in
+            XCTAssertEqual(error as? PlayError, .invalid)
+        }
+    }
+
+    func testReceiverCannotDribbleInSameStepAsPass() throws {
+        let sample = try BundledPlaySource.load()
+        let frame = try XCTUnwrap(sample.frames().first)
+        let group = sample.actions[0].members
+        let move = try XCTUnwrap(group.first { $0.player == 4 })
+        let pass = try XCTUnwrap(group.first { $0.type == .pass })
+        let dribble = Action(type: .dribble, player: 4, path: move.path, to: nil)
+
+        for order in [[pass, dribble], [dribble, pass]] {
+            XCTAssertThrowsError(try frame.applying(order)) { error in
+                XCTAssertEqual(error as? PlayError, .invalid)
+            }
+        }
+    }
+
+    func testGroupedHandoffChecksDistanceAtBothEnds() throws {
+        let positions = try JSONDecoder().decode([Position].self, from: Data(
+            "[[4,23],[6,23],[7,23],[5,23]]".utf8
+        ))
+        let passer = positions[0]
+        let atLimit = positions[1]
+        let outside = positions[2]
+        let inside = positions[3]
+        let handoff = Action(type: .handoff, player: 1, path: nil, to: 2)
+        let cases = [(start: inside, end: atLimit, valid: true),
+                     (start: atLimit, end: inside, valid: true),
+                     (start: outside, end: inside, valid: false),
+                     (start: inside, end: outside, valid: false)]
+
+        for (start, end, valid) in cases {
+            let frame = Frame(players: [1: passer, 2: start], owner: 1)
+            let move = Action(type: .move, player: 2, path: [start, end], to: nil)
+            for order in [[handoff, move], [move, handoff]] {
+                if valid {
+                    XCTAssertEqual(try frame.applying(order),
+                                   Frame(players: [1: passer, 2: end], owner: 2))
+                } else {
+                    XCTAssertThrowsError(try frame.applying(order)) { error in
+                        XCTAssertEqual(error as? PlayError, .invalid)
+                    }
+                }
+            }
+        }
     }
 
     func testDuplicateActorIsRejected() throws {
@@ -151,17 +224,18 @@ final class PlayTests: XCTestCase {
 
         let originalFrames = try demo.frames()
         XCTAssertEqual(try PlayJSON.decode(data).frames(), originalFrames)
-        var reordered = json
-        var reorderedSteps = steps
-        reorderedSteps[0]["actions"] = Array(members.reversed())
-        reordered["actions"] = reorderedSteps
-        let reorderedPlay = try PlayJSON.decode(JSONSerialization.data(withJSONObject: reordered))
-        XCTAssertEqual(reorderedPlay.actions[0].members.map(\.player), [1, 2, 4])
-        let frames = try reorderedPlay.frames()
-        XCTAssertEqual(frames, originalFrames)
-        XCTAssertEqual(frames[1].owner, 4)
-        XCTAssertEqual(frames[1].players[4]?.x, 6)
-        XCTAssertEqual(frames[1].players[4]?.y, 19)
+        let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+        for order in orders {
+            let reorderedMembers = order.map { members[$0] }
+            let actors = reorderedMembers.compactMap { $0["player"] as? Int }
+            var reordered = json
+            var reorderedSteps = steps
+            reorderedSteps[0]["actions"] = reorderedMembers
+            reordered["actions"] = reorderedSteps
+            let reorderedPlay = try PlayJSON.decode(JSONSerialization.data(withJSONObject: reordered))
+            XCTAssertEqual(reorderedPlay.actions[0].members.map(\.player), actors)
+            XCTAssertEqual(try reorderedPlay.frames(), originalFrames, "Порядок участников: \(actors)")
+        }
     }
 
     func testJSONRejectsInvalidPositionsAndGroups() throws {
