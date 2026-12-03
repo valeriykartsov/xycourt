@@ -1,299 +1,356 @@
 // !$*UTF8*$!
 {
-	"archiveVersion" = 1;
-	"classes" = {
+	archiveVersion = 1;
+	classes = {
 	};
-	"objectVersion" = 56;
-	"objects" = {
-		"D76968D9FCB8F217CC81126D" = {
-			"isa" = "PBXFileReference";
-			"lastKnownFileType" = "sourcecode.swift";
-			"path" = "XYCourtApp.swift";
-			"sourceTree" = "<group>";
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		3A4EDDCFB3B84FBCD4324E25 /* Play.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D900BE8EB0B575B5B2D3E41 /* Play.swift */; };
+		3D49F4B1B534C0CCF635B0CA /* PressBreak.json in Resources */ = {isa = PBXBuildFile; fileRef = CA5889D302A11B3AB8D1CCD0 /* PressBreak.json */; };
+		5A32824134F68485F7B3E548 /* XYCourtApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76968D9FCB8F217CC81126D /* XYCourtApp.swift */; };
+		6975A8DB707BBFD31BC769D6 /* CourtView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE7E4483DBCE59FF905200E2 /* CourtView.swift */; };
+		6B2AB63AB8520EA315BC6A62 /* PlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA1849C72BB52A51C2F6D2C /* PlayTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D799BAE6088A90139B415FCC /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E6AB7982FA5D5E8FCEB52C9B;
+			remoteInfo = XYCourt;
 		};
-		"5A32824134F68485F7B3E548" = {
-			"isa" = "PBXBuildFile";
-			"fileRef" = "D76968D9FCB8F217CC81126D";
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		2EA1849C72BB52A51C2F6D2C /* PlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayTests.swift; sourceTree = "<group>"; };
+		9570628FDD1B1DF04B4A9510 /* XYCourt.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = XYCourt.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9D900BE8EB0B575B5B2D3E41 /* Play.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Play.swift; sourceTree = "<group>"; };
+		B27C7666B8F7A5A77551A6C8 /* XYCourtTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = XYCourtTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA5889D302A11B3AB8D1CCD0 /* PressBreak.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PressBreak.json; sourceTree = "<group>"; };
+		D76968D9FCB8F217CC81126D /* XYCourtApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XYCourtApp.swift; sourceTree = "<group>"; };
+		DE7E4483DBCE59FF905200E2 /* CourtView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourtView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		407A9D9625487AFA807C4BFA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
-		"DE7E4483DBCE59FF905200E2" = {
-			"isa" = "PBXFileReference";
-			"lastKnownFileType" = "sourcecode.swift";
-			"path" = "CourtView.swift";
-			"sourceTree" = "<group>";
+		C414AF42943081ABB77A3A27 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
-		"6975A8DB707BBFD31BC769D6" = {
-			"isa" = "PBXBuildFile";
-			"fileRef" = "DE7E4483DBCE59FF905200E2";
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		77149DBB08DC50FD321DA975 /* XYCourt */ = {
+			isa = PBXGroup;
+			children = (
+				D76968D9FCB8F217CC81126D /* XYCourtApp.swift */,
+				DE7E4483DBCE59FF905200E2 /* CourtView.swift */,
+				9D900BE8EB0B575B5B2D3E41 /* Play.swift */,
+				CA5889D302A11B3AB8D1CCD0 /* PressBreak.json */,
+			);
+			path = XYCourt;
+			sourceTree = "<group>";
 		};
-		"9D900BE8EB0B575B5B2D3E41" = {
-			"isa" = "PBXFileReference";
-			"lastKnownFileType" = "sourcecode.swift";
-			"path" = "Play.swift";
-			"sourceTree" = "<group>";
+		91B627B16213F9267A199F2C /* XYCourtTests */ = {
+			isa = PBXGroup;
+			children = (
+				2EA1849C72BB52A51C2F6D2C /* PlayTests.swift */,
+			);
+			path = XYCourtTests;
+			sourceTree = "<group>";
 		};
-		"3A4EDDCFB3B84FBCD4324E25" = {
-			"isa" = "PBXBuildFile";
-			"fileRef" = "9D900BE8EB0B575B5B2D3E41";
+		DC76E9F0C0006E8F919E0C51 = {
+			isa = PBXGroup;
+			children = (
+				77149DBB08DC50FD321DA975 /* XYCourt */,
+				91B627B16213F9267A199F2C /* XYCourtTests */,
+				FBDC4F23F93125BBEEAE800C /* Products */,
+			);
+			sourceTree = "<group>";
 		};
-		"CA5889D302A11B3AB8D1CCD0" = {
-			"isa" = "PBXFileReference";
-			"lastKnownFileType" = "text.json";
-			"path" = "PressBreak.json";
-			"sourceTree" = "<group>";
+		FBDC4F23F93125BBEEAE800C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				9570628FDD1B1DF04B4A9510 /* XYCourt.app */,
+				B27C7666B8F7A5A77551A6C8 /* XYCourtTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
 		};
-		"3D49F4B1B534C0CCF635B0CA" = {
-			"isa" = "PBXBuildFile";
-			"fileRef" = "CA5889D302A11B3AB8D1CCD0";
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A5B94F0E5A575D35EE41AB44 /* XYCourtTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A81ED7BEC2E67E21DAC73BFB /* Build configuration list for PBXNativeTarget "XYCourtTests" */;
+			buildPhases = (
+				28C8B858AB951B2390083B04 /* Sources */,
+				C414AF42943081ABB77A3A27 /* Frameworks */,
+				0CC602E04EE27C3FF8D9FA0B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E9FAD0C6CD43534327C0AF90 /* PBXTargetDependency */,
+			);
+			name = XYCourtTests;
+			productName = XYCourtTests;
+			productReference = B27C7666B8F7A5A77551A6C8 /* XYCourtTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		"77149DBB08DC50FD321DA975" = {
-			"isa" = "PBXGroup";
-			"children" = ("D76968D9FCB8F217CC81126D", "DE7E4483DBCE59FF905200E2", "9D900BE8EB0B575B5B2D3E41", "CA5889D302A11B3AB8D1CCD0");
-			"sourceTree" = "<group>";
-			"path" = "XYCourt";
+		E6AB7982FA5D5E8FCEB52C9B /* XYCourt */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BAD940FA7896F54674F91F3A /* Build configuration list for PBXNativeTarget "XYCourt" */;
+			buildPhases = (
+				51970D341798649EA544282E /* Sources */,
+				407A9D9625487AFA807C4BFA /* Frameworks */,
+				139534D3497344DD9432927F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = XYCourt;
+			productName = XYCourt;
+			productReference = 9570628FDD1B1DF04B4A9510 /* XYCourt.app */;
+			productType = "com.apple.product-type.application";
 		};
-		"51970D341798649EA544282E" = {
-			"isa" = "PBXSourcesBuildPhase";
-			"buildActionMask" = 2147483647;
-			"files" = ("5A32824134F68485F7B3E548", "6975A8DB707BBFD31BC769D6", "3A4EDDCFB3B84FBCD4324E25");
-			"runOnlyForDeploymentPostprocessing" = 0;
-		};
-		"407A9D9625487AFA807C4BFA" = {
-			"isa" = "PBXFrameworksBuildPhase";
-			"buildActionMask" = 2147483647;
-			"files" = ();
-			"runOnlyForDeploymentPostprocessing" = 0;
-		};
-		"139534D3497344DD9432927F" = {
-			"isa" = "PBXResourcesBuildPhase";
-			"buildActionMask" = 2147483647;
-			"files" = ("3D49F4B1B534C0CCF635B0CA");
-			"runOnlyForDeploymentPostprocessing" = 0;
-		};
-		"9570628FDD1B1DF04B4A9510" = {
-			"isa" = "PBXFileReference";
-			"explicitFileType" = "wrapper.application";
-			"includeInIndex" = 0;
-			"path" = "XYCourt.app";
-			"sourceTree" = "BUILT_PRODUCTS_DIR";
-		};
-		"3E24BC538C43A50F6718EB6B" = {
-			"isa" = "XCBuildConfiguration";
-			"name" = "Debug";
-			"buildSettings" = {
-				"PRODUCT_NAME" = "$(TARGET_NAME)";
-				"PRODUCT_BUNDLE_IDENTIFIER" = "com.example.XYCourt";
-				"GENERATE_INFOPLIST_FILE" = "YES";
-				"CODE_SIGN_STYLE" = "Automatic";
-				"CURRENT_PROJECT_VERSION" = "1";
-				"MARKETING_VERSION" = "0.1";
-				"TARGETED_DEVICE_FAMILY" = "1";
-				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
-				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
-				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait";
-			};
-		};
-		"B941A0157188FBC857AEA99C" = {
-			"isa" = "XCBuildConfiguration";
-			"name" = "Release";
-			"buildSettings" = {
-				"PRODUCT_NAME" = "$(TARGET_NAME)";
-				"PRODUCT_BUNDLE_IDENTIFIER" = "com.example.XYCourt";
-				"GENERATE_INFOPLIST_FILE" = "YES";
-				"CODE_SIGN_STYLE" = "Automatic";
-				"CURRENT_PROJECT_VERSION" = "1";
-				"MARKETING_VERSION" = "0.1";
-				"TARGETED_DEVICE_FAMILY" = "1";
-				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
-				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
-				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait";
-			};
-		};
-		"BAD940FA7896F54674F91F3A" = {
-			"isa" = "XCConfigurationList";
-			"buildConfigurations" = ("3E24BC538C43A50F6718EB6B", "B941A0157188FBC857AEA99C");
-			"defaultConfigurationIsVisible" = 0;
-			"defaultConfigurationName" = "Release";
-		};
-		"E6AB7982FA5D5E8FCEB52C9B" = {
-			"isa" = "PBXNativeTarget";
-			"name" = "XYCourt";
-			"productName" = "XYCourt";
-			"productReference" = "9570628FDD1B1DF04B4A9510";
-			"productType" = "com.apple.product-type.application";
-			"buildConfigurationList" = "BAD940FA7896F54674F91F3A";
-			"buildRules" = ();
-			"buildPhases" = ("51970D341798649EA544282E", "407A9D9625487AFA807C4BFA", "139534D3497344DD9432927F");
-			"dependencies" = ();
-		};
-		"2EA1849C72BB52A51C2F6D2C" = {
-			"isa" = "PBXFileReference";
-			"lastKnownFileType" = "sourcecode.swift";
-			"path" = "PlayTests.swift";
-			"sourceTree" = "<group>";
-		};
-		"6B2AB63AB8520EA315BC6A62" = {
-			"isa" = "PBXBuildFile";
-			"fileRef" = "2EA1849C72BB52A51C2F6D2C";
-		};
-		"91B627B16213F9267A199F2C" = {
-			"isa" = "PBXGroup";
-			"children" = ("2EA1849C72BB52A51C2F6D2C");
-			"sourceTree" = "<group>";
-			"path" = "XYCourtTests";
-		};
-		"28C8B858AB951B2390083B04" = {
-			"isa" = "PBXSourcesBuildPhase";
-			"buildActionMask" = 2147483647;
-			"files" = ("6B2AB63AB8520EA315BC6A62");
-			"runOnlyForDeploymentPostprocessing" = 0;
-		};
-		"C414AF42943081ABB77A3A27" = {
-			"isa" = "PBXFrameworksBuildPhase";
-			"buildActionMask" = 2147483647;
-			"files" = ();
-			"runOnlyForDeploymentPostprocessing" = 0;
-		};
-		"0CC602E04EE27C3FF8D9FA0B" = {
-			"isa" = "PBXResourcesBuildPhase";
-			"buildActionMask" = 2147483647;
-			"files" = ();
-			"runOnlyForDeploymentPostprocessing" = 0;
-		};
-		"B27C7666B8F7A5A77551A6C8" = {
-			"isa" = "PBXFileReference";
-			"explicitFileType" = "wrapper.cfbundle";
-			"includeInIndex" = 0;
-			"path" = "XYCourtTests.xctest";
-			"sourceTree" = "BUILT_PRODUCTS_DIR";
-		};
-		"D799BAE6088A90139B415FCC" = {
-			"isa" = "PBXContainerItemProxy";
-			"containerPortal" = "98F54143AB4E86B28C3AFEE0";
-			"proxyType" = 1;
-			"remoteGlobalIDString" = "E6AB7982FA5D5E8FCEB52C9B";
-			"remoteInfo" = "XYCourt";
-		};
-		"E9FAD0C6CD43534327C0AF90" = {
-			"isa" = "PBXTargetDependency";
-			"target" = "E6AB7982FA5D5E8FCEB52C9B";
-			"targetProxy" = "D799BAE6088A90139B415FCC";
-		};
-		"1EBBB6F0DC2B81E61990280C" = {
-			"isa" = "XCBuildConfiguration";
-			"name" = "Debug";
-			"buildSettings" = {
-				"PRODUCT_NAME" = "$(TARGET_NAME)";
-				"PRODUCT_BUNDLE_IDENTIFIER" = "com.example.XYCourtTests";
-				"GENERATE_INFOPLIST_FILE" = "YES";
-				"CODE_SIGN_STYLE" = "Automatic";
-				"CURRENT_PROJECT_VERSION" = "1";
-				"MARKETING_VERSION" = "0.1";
-				"TARGETED_DEVICE_FAMILY" = "1";
-				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
-				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/XYCourt.app/XYCourt";
-				"BUNDLE_LOADER" = "$(TEST_HOST)";
-			};
-		};
-		"1C9AC92BDCA604B2A12C85DB" = {
-			"isa" = "XCBuildConfiguration";
-			"name" = "Release";
-			"buildSettings" = {
-				"PRODUCT_NAME" = "$(TARGET_NAME)";
-				"PRODUCT_BUNDLE_IDENTIFIER" = "com.example.XYCourtTests";
-				"GENERATE_INFOPLIST_FILE" = "YES";
-				"CODE_SIGN_STYLE" = "Automatic";
-				"CURRENT_PROJECT_VERSION" = "1";
-				"MARKETING_VERSION" = "0.1";
-				"TARGETED_DEVICE_FAMILY" = "1";
-				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
-				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/XYCourt.app/XYCourt";
-				"BUNDLE_LOADER" = "$(TEST_HOST)";
-			};
-		};
-		"A81ED7BEC2E67E21DAC73BFB" = {
-			"isa" = "XCConfigurationList";
-			"buildConfigurations" = ("1EBBB6F0DC2B81E61990280C", "1C9AC92BDCA604B2A12C85DB");
-			"defaultConfigurationIsVisible" = 0;
-			"defaultConfigurationName" = "Release";
-		};
-		"A5B94F0E5A575D35EE41AB44" = {
-			"isa" = "PBXNativeTarget";
-			"name" = "XYCourtTests";
-			"productName" = "XYCourtTests";
-			"productReference" = "B27C7666B8F7A5A77551A6C8";
-			"productType" = "com.apple.product-type.bundle.unit-test";
-			"buildConfigurationList" = "A81ED7BEC2E67E21DAC73BFB";
-			"buildRules" = ();
-			"buildPhases" = ("28C8B858AB951B2390083B04", "C414AF42943081ABB77A3A27", "0CC602E04EE27C3FF8D9FA0B");
-			"dependencies" = ("E9FAD0C6CD43534327C0AF90");
-		};
-		"FBDC4F23F93125BBEEAE800C" = {
-			"isa" = "PBXGroup";
-			"children" = ("9570628FDD1B1DF04B4A9510", "B27C7666B8F7A5A77551A6C8");
-			"sourceTree" = "<group>";
-			"name" = "Products";
-		};
-		"F4371EA48750B2574CB638CD" = {
-			"isa" = "XCBuildConfiguration";
-			"name" = "Debug";
-			"buildSettings" = {
-				"SDKROOT" = "iphoneos";
-				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
-				"SWIFT_VERSION" = "5.0";
-				"CLANG_ENABLE_MODULES" = "YES";
-				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
-				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
-				"ENABLE_TESTABILITY" = "YES";
-				"DEBUG_INFORMATION_FORMAT" = "dwarf";
-			};
-		};
-		"01F9C48B7B89947BADF5E8F5" = {
-			"isa" = "XCBuildConfiguration";
-			"name" = "Release";
-			"buildSettings" = {
-				"SDKROOT" = "iphoneos";
-				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
-				"SWIFT_VERSION" = "5.0";
-				"CLANG_ENABLE_MODULES" = "YES";
-				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
-				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
-				"ENABLE_TESTABILITY" = "NO";
-				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
-			};
-		};
-		"46B58D1E8DBBFBE074211582" = {
-			"isa" = "XCConfigurationList";
-			"buildConfigurations" = ("F4371EA48750B2574CB638CD", "01F9C48B7B89947BADF5E8F5");
-			"defaultConfigurationIsVisible" = 0;
-			"defaultConfigurationName" = "Release";
-		};
-		"DC76E9F0C0006E8F919E0C51" = {
-			"isa" = "PBXGroup";
-			"children" = ("77149DBB08DC50FD321DA975", "91B627B16213F9267A199F2C", "FBDC4F23F93125BBEEAE800C");
-			"sourceTree" = "<group>";
-		};
-		"98F54143AB4E86B28C3AFEE0" = {
-			"isa" = "PBXProject";
-			"attributes" = {
-				"TargetAttributes" = {
-					"A5B94F0E5A575D35EE41AB44" = {
-						"TestTargetID" = "E6AB7982FA5D5E8FCEB52C9B";
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				TargetAttributes = {
+					A5B94F0E5A575D35EE41AB44 = {
+						TestTargetID = E6AB7982FA5D5E8FCEB52C9B;
 					};
 				};
 			};
-			"buildConfigurationList" = "46B58D1E8DBBFBE074211582";
-			"compatibilityVersion" = "Xcode 14.0";
-			"developmentRegion" = "ru";
-			"hasScannedForEncodings" = 0;
-			"knownRegions" = ("ru", "Base");
-			"mainGroup" = "DC76E9F0C0006E8F919E0C51";
-			"productRefGroup" = "FBDC4F23F93125BBEEAE800C";
-			"projectDirPath" = "";
-			"projectRoot" = "";
-			"targets" = ("E6AB7982FA5D5E8FCEB52C9B", "A5B94F0E5A575D35EE41AB44");
+			buildConfigurationList = 46B58D1E8DBBFBE074211582 /* Build configuration list for PBXProject "XYCourt" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ru;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ru,
+				Base,
+			);
+			mainGroup = DC76E9F0C0006E8F919E0C51;
+			productRefGroup = FBDC4F23F93125BBEEAE800C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E6AB7982FA5D5E8FCEB52C9B /* XYCourt */,
+				A5B94F0E5A575D35EE41AB44 /* XYCourtTests */,
+			);
 		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0CC602E04EE27C3FF8D9FA0B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		139534D3497344DD9432927F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3D49F4B1B534C0CCF635B0CA /* PressBreak.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		28C8B858AB951B2390083B04 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6B2AB63AB8520EA315BC6A62 /* PlayTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		51970D341798649EA544282E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A32824134F68485F7B3E548 /* XYCourtApp.swift in Sources */,
+				6975A8DB707BBFD31BC769D6 /* CourtView.swift in Sources */,
+				3A4EDDCFB3B84FBCD4324E25 /* Play.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		E9FAD0C6CD43534327C0AF90 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E6AB7982FA5D5E8FCEB52C9B /* XYCourt */;
+			targetProxy = D799BAE6088A90139B415FCC /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		01F9C48B7B89947BADF5E8F5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_TESTABILITY = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		1C9AC92BDCA604B2A12C85DB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = HAHXQ54NAZ;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.XYCourtTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/XYCourt.app/XYCourt";
+			};
+			name = Release;
+		};
+		1EBBB6F0DC2B81E61990280C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = HAHXQ54NAZ;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.XYCourtTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/XYCourt.app/XYCourt";
+			};
+			name = Debug;
+		};
+		3E24BC538C43A50F6718EB6B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = HAHXQ54NAZ;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.XYCourt;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B941A0157188FBC857AEA99C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = HAHXQ54NAZ;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.XYCourt;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		F4371EA48750B2574CB638CD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		46B58D1E8DBBFBE074211582 /* Build configuration list for PBXProject "XYCourt" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F4371EA48750B2574CB638CD /* Debug */,
+				01F9C48B7B89947BADF5E8F5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A81ED7BEC2E67E21DAC73BFB /* Build configuration list for PBXNativeTarget "XYCourtTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1EBBB6F0DC2B81E61990280C /* Debug */,
+				1C9AC92BDCA604B2A12C85DB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BAD940FA7896F54674F91F3A /* Build configuration list for PBXNativeTarget "XYCourt" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3E24BC538C43A50F6718EB6B /* Debug */,
+				B941A0157188FBC857AEA99C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
 	};
-	"rootObject" = "98F54143AB4E86B28C3AFEE0";
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
 }
