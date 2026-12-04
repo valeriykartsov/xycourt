@@ -6,6 +6,9 @@ struct CourtView: View {
     let editing: Bool
     let contextOpen: Bool
     var placement: Placement?
+    var draftMovement: Action?
+    var confirmedMovements: [Action] = []
+    var onMovement: ((Int, [Position]) -> Void)?
     let onPlayerHold: (Int) -> Void
 
     @State private var selectedPlayer: Int?
@@ -31,9 +34,10 @@ struct CourtView: View {
             let height = 28 * unit
             let bounds = CGRect(x: (geo.size.width - width) / 2, y: (courtHeight - height) / 2,
                                 width: width, height: height)
-            let players = frame.players.mapValues {
-                CGPoint(x: bounds.minX + $0.x * unit, y: bounds.minY + $0.y * unit)
-            }
+            let players = frame.players.mapValues { screenPoint($0, in: bounds) }
+            let draftPath = draftMovement?.path?.map { screenPoint($0, in: bounds) }
+            let movingPlayer = preview?.player ?? draftMovement?.player
+            let destination = preview?.points.last ?? draftPath?.last
             let trayPlayers = trayCenters(width: geo.size.width, courtHeight: courtHeight)
             let area = CourtGestureArea(bounds: bounds, players: players,
                                         trayPlayers: trayPlayers.filter { players[$0.key] == nil })
@@ -46,17 +50,21 @@ struct CourtView: View {
                 .frame(width: width, height: height)
                 .position(x: bounds.midX, y: bounds.midY)
 
-                if let preview {
-                    Path { $0.addLines(preview.points) }
-                        .stroke(preview.player == frame.owner ? palette.strongAccent : palette.ink,
-                                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                        .accessibilityHidden(true)
+                if let movingPlayer, let points = preview?.points ?? draftPath {
+                    movementLine(points, hasBall: frame.owner == movingPlayer)
+                } else {
+                    ForEach(confirmedMovements, id: \.player) { action in
+                        if let path = action.path {
+                            movementLine(path.map { screenPoint($0, in: bounds) },
+                                         hasBall: action.type == .dribble)
+                        }
+                    }
                 }
 
                 ForEach(players.keys.sorted(), id: \.self) { id in
                     if let center = players[id], placementPreview?.player != id {
                         player(id)
-                            .position(center)
+                            .position(id == movingPlayer ? destination ?? center : center)
                     }
                 }
 
@@ -80,7 +88,7 @@ struct CourtView: View {
                     }
                 }
 
-                if editing && !contextOpen {
+                if editing && !contextOpen && draftMovement == nil {
                     CourtTouchSurface(area: area, placingPlayers: placement != nil) { handle($0, in: area) }
                         .id([bounds.minX, bounds.minY, width, height])
                         .accessibilityHidden(true)
@@ -111,6 +119,7 @@ struct CourtView: View {
         case let .hold(id):
             onPlayerHold(id)
         case let .drag(id, location):
+            guard onMovement != nil else { return }
             let point = area.clamped(location)
             if let last = preview?.points.last {
                 if hypot(point.x - last.x, point.y - last.y) >= 2 {
@@ -119,11 +128,75 @@ struct CourtView: View {
             } else if let start = area.players[id] {
                 preview = DragPreview(player: id, points: [start, point])
             }
+        case let .drop(id, location):
+            defer { preview = nil }
+            guard let onMovement, let start = frame.players[id], let center = area.players[id] else { return }
+            let samples = preview.map { Array($0.points.dropFirst()) } ?? []
+            let end = area.clamped(location)
+            let points = samples + [end]
+            guard points.contains(where: { hypot($0.x - center.x, $0.y - center.y) >= 2 }) else { return }
+            var path = [start]
+            for sample in points {
+                if let position = area.position(at: sample), position != path.last {
+                    path.append(position)
+                }
+            }
+            guard path.count >= 2 else { return }
+            onMovement(id, path)
         case .clearDrag:
             preview = nil
-        case .courtTap, .drop:
+        case .courtTap:
             break
         }
+    }
+
+    private func screenPoint(_ position: Position, in bounds: CGRect) -> CGPoint {
+        CGPoint(x: bounds.minX + position.x / 15 * bounds.width,
+                y: bounds.minY + position.y / 28 * bounds.height)
+    }
+
+    private func movementLine(_ points: [CGPoint], hasBall: Bool) -> some View {
+        let color = hasBall ? palette.highlight : palette.ink
+        return Canvas { context, _ in
+            guard let start = points.first, let end = points.last else { return }
+            let joints = zip(points, points.dropFirst())
+            let segments = joints.map { hypot($1.x - $0.x, $1.y - $0.y) }
+            let length = segments.reduce(0, +)
+            guard length > 0 else { return }
+
+            var line = Path()
+            line.move(to: start)
+            for (point, next) in zip(points.dropFirst(), points.dropFirst(2)) {
+                line.addQuadCurve(to: CGPoint(x: (point.x + next.x) / 2, y: (point.y + next.y) / 2),
+                                  control: point)
+            }
+            line.addLine(to: end)
+            let stroke = StrokeStyle(lineWidth: 2.9, lineCap: .round, lineJoin: .round)
+            context.stroke(line, with: .color(color), style: stroke)
+
+            var distanceFromEnd = min(25, length / 2)
+            for ((from, to), distance) in zip(joints, segments).reversed() where distance > 0 {
+                if distanceFromEnd > distance {
+                    distanceFromEnd -= distance
+                    continue
+                }
+                let dx = (to.x - from.x) / distance
+                let dy = (to.y - from.y) / distance
+                let tip = CGPoint(x: to.x - dx * distanceFromEnd, y: to.y - dy * distanceFromEnd)
+                var arrow = Path()
+                arrow.move(to: CGPoint(x: tip.x - dx * 8 - dy * 6, y: tip.y - dy * 8 + dx * 6))
+                arrow.addLine(to: tip)
+                arrow.addLine(to: CGPoint(x: tip.x - dx * 8 + dy * 6, y: tip.y - dy * 8 - dx * 6))
+                context.stroke(arrow, with: .color(color), style: stroke)
+                break
+            }
+
+            let origin = Path(CGRect(x: start.x - 3.5, y: start.y - 3.5, width: 7, height: 7))
+            context.fill(origin, with: .color(palette.background))
+            context.stroke(origin, with: .color(color), lineWidth: 1.5)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func handlePlacement(_ event: CourtGesture.Event, in area: CourtGestureArea, using placement: Placement) {
@@ -190,7 +263,7 @@ struct CourtView: View {
     @ViewBuilder
     private func player(_ id: Int) -> some View {
         let hasBall = frame.owner == id
-        let isSelected = id == (placementPreview?.player ?? preview?.player ?? selectedPlayer)
+        let isSelected = id == (placementPreview?.player ?? preview?.player ?? draftMovement?.player ?? selectedPlayer)
         let halfSize = BoardStyle.playerSize / 2
         let marker = Text(String(id))
             .font(BoardStyle.playerNumber)

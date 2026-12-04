@@ -12,6 +12,7 @@ struct BoardView: View {
     @State private var showingInfo = false
     @State private var contextPlayer: Int?
     @State private var workingSession: PlaySession?
+    @State private var workingIndex = 0
     @State private var boardGeneration = 0
     @State private var showingNewBoardConfirmation = false
     @State private var boardError: String?
@@ -20,9 +21,15 @@ struct BoardView: View {
     private var activeSession: PlaySession { workingSession ?? session }
     private var play: Play { activeSession.play }
     private var frames: [Frame] { activeSession.frames }
-    private var index: Int { workingSession == nil ? min(max(selected, 0), frames.count - 1) : 0 }
+    private var index: Int { min(max(workingSession == nil ? selected : workingIndex, 0), frames.count - 1) }
     private var setup: SetupDraft? { editing ? activeSession.setupDraft : nil }
     private var courtFrame: Frame { setup?.frame ?? frames[index] }
+    private var draftMovement: Action? { editing ? activeSession.pendingStep?.current : nil }
+    private var confirmedMovements: [Action] {
+        guard index > 0 else { return [] }
+        return play.actions[index - 1].members.filter { $0.type == .move || $0.type == .dribble }
+    }
+    private var canDrawMovement: Bool { editing && play.confirmed && index == frames.count - 1 }
 
     private var label: String {
         guard index > 0 else { return play.confirmed ? "Выход на площадку" : "Пустая доска" }
@@ -55,6 +62,7 @@ struct BoardView: View {
                 Spacer(minLength: 0)
                 if editing {
                     iconButton("xmark", "Выйти из редактора") { editing = false }
+                        .disabled(draftMovement != nil)
                 }
                 iconButton("list.bullet", "Журнал") {}.disabled(true)
             }
@@ -63,7 +71,8 @@ struct BoardView: View {
                       placement: setup.map { _ in
                           CourtView.Placement(onPlace: { workingSession?.place($0, at: $1) },
                                               onAssignBall: { workingSession?.assignBall(to: $0) })
-                      }) { contextPlayer = $0 }
+                      }, draftMovement: draftMovement, confirmedMovements: confirmedMovements,
+                      onMovement: canDrawMovement ? draftMovementByPlayer : nil) { contextPlayer = $0 }
                 .id(index)
                 .id(editing)
                 .id(setup != nil)
@@ -72,7 +81,11 @@ struct BoardView: View {
                 setupControls(setup)
             } else {
                 timeline
-                controls
+                if let draftMovement {
+                    movementControls(draftMovement)
+                } else {
+                    controls
+                }
             }
         }
         .font(BoardStyle.text)
@@ -94,7 +107,7 @@ struct BoardView: View {
             Button("Отмена", role: .cancel) {}
             Button("Создать", role: .destructive, action: createBoard)
         } message: {
-            Text("Текущая расстановка будет удалена.")
+            Text("Текущая рабочая доска будет закрыта.")
         }
         .alert("Не удалось обновить доску", isPresented: Binding(
             get: { boardError != nil }, set: { if !$0 { boardError = nil } }
@@ -116,12 +129,59 @@ struct BoardView: View {
             }
             .font(BoardStyle.caption)
             if frames.count > 1 {
-                Slider(value: Binding(get: { Double(index) }, set: { selected = Int($0) }),
+                Slider(value: Binding(get: { Double(index) }, set: { selectFrame(Int($0)) }),
                        in: 0...Double(frames.count - 1), step: 1)
                     .frame(minHeight: BoardStyle.touchSize)
                     .accessibilityLabel("Шаг комбинации")
                     .accessibilityValue("\(index + 1) из \(frames.count)")
+                    .disabled(draftMovement != nil)
             }
+        }
+    }
+
+    private func selectFrame(_ frameIndex: Int) {
+        if workingSession == nil {
+            selected = frameIndex
+        } else {
+            workingIndex = frameIndex
+        }
+    }
+
+    private func enterEditor() {
+        selectFrame(frames.count - 1)
+        editing = true
+    }
+
+    private func draftMovementByPlayer(_ player: Int, _ path: [Position]) {
+        guard canDrawMovement else { return }
+        do {
+            var candidate = activeSession
+            try candidate.draftMovement(by: player, along: path)
+            workingIndex = index
+            workingSession = candidate
+        } catch {
+            boardError = "Не удалось подготовить путь. Перетащи игрока ещё раз."
+        }
+    }
+
+    private func movementControls(_ action: Action) -> some View {
+        HStack(spacing: 0) {
+            iconButton("xmark", "Отменить действие") { workingSession?.cancelPendingStep() }
+            Spacer(minLength: BoardStyle.inset)
+            Text("№\(action.player) · \(action.type == .dribble ? "Дриблинг" : "Движение")")
+                .font(BoardStyle.caption)
+                .foregroundStyle(action.type == .dribble ? palette.strongAccent : palette.ink)
+            Spacer(minLength: BoardStyle.inset)
+            iconButton("checkmark", "Подтвердить действие") {
+                do {
+                    try workingSession?.confirmPendingStep()
+                    workingIndex = frames.count - 1
+                } catch {
+                    boardError = "Действие осталось в черновике. Проверь путь или отмени действие."
+                }
+            }
+            .foregroundStyle(palette.background)
+            .background(palette.strongAccent)
         }
     }
 
@@ -174,6 +234,7 @@ struct BoardView: View {
     private func createBoard() {
         do {
             workingSession = try PlaySession.newBoard(court: session.play.court)
+            workingIndex = 0
             boardGeneration += 1
             contextPlayer = nil
             editing = true
@@ -242,16 +303,14 @@ struct BoardView: View {
                 Spacer(minLength: BoardStyle.inset)
                 Text("Один шаг").font(BoardStyle.caption)
             } else {
-                Button {
-                    editing = true
-                } label: {
+                Button(action: enterEditor) {
                     Label("Изменить", systemImage: "pencil")
                         .font(BoardStyle.caption)
                         .frame(minHeight: BoardStyle.touchSize)
                 }
                 .buttonStyle(.plain)
                 Spacer(minLength: BoardStyle.inset)
-                iconButton("backward.end", "В начало") { selected = 0 }
+                iconButton("backward.end", "В начало") { selectFrame(0) }
                     .disabled(index == 0)
                 Menu {
                     Picker("Скорость", selection: $speed) {

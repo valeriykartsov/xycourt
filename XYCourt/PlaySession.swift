@@ -70,6 +70,17 @@ struct PlaySession {
         pendingStep = nil
     }
 
+    mutating func draftMovement(by player: Int, along path: [Position]) throws {
+        guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
+        guard pendingStep == nil, let end = path.last,
+              path.dropLast().contains(where: { $0 != end }) else { throw PlayError.invalid }
+
+        let action = Action(type: frame.owner == player ? .dribble : .move,
+                            player: player, path: path, to: nil)
+        _ = try frame.applying([action])
+        pendingStep = PendingStep(queued: [], current: action)
+    }
+
     mutating func confirmPendingStep() throws {
         guard let pendingStep else { return }
         guard play.confirmed, let lastFrame = frames.last else {

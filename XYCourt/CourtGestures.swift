@@ -101,9 +101,9 @@ struct CourtGesture {
             if !movedFarEnough(from: origin, to: point) {
                 return placingPlayers && player == nil ? .courtTap(point) : .tap(player)
             }
-            if placingPlayers, let player { return .drop(player, point) }
+            if let player { return .drop(player, point) }
         }
-        if placingPlayers, case let .dragging(player) = phase {
+        if case let .dragging(player) = phase {
             phase = .idle
             return .drop(player, point)
         }

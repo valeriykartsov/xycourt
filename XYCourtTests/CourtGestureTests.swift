@@ -44,7 +44,7 @@ final class CourtGestureTests: XCTestCase {
         XCTAssertNil(gesture.hold())
         XCTAssertEqual(gesture.move(to: across), .drag(4, across))
         XCTAssertEqual(area.clamped(beyondCourt), CGPoint(x: 130, y: 224))
-        XCTAssertEqual(gesture.end(at: beyondCourt), .clearDrag)
+        XCTAssertEqual(gesture.end(at: beyondCourt), .drop(4, beyondCourt))
     }
 
     func testHoldConsumesTheTouchUntilRelease() {
@@ -85,7 +85,7 @@ final class CourtGestureTests: XCTestCase {
         let start = CGPoint(x: 25, y: 40)
 
         _ = gesture.begin(at: start, in: area, contacts: 1)
-        XCTAssertNil(gesture.end(at: CGPoint(x: 32, y: 40)))
+        XCTAssertEqual(gesture.end(at: CGPoint(x: 32, y: 40)), .drop(4, CGPoint(x: 32, y: 40)))
         _ = gesture.begin(at: start, in: area, contacts: 1)
         XCTAssertNil(gesture.cancel())
         XCTAssertNil(gesture.hold())

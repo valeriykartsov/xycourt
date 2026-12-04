@@ -58,6 +58,57 @@ final class PlayTests: XCTestCase {
         XCTAssertEqual(session.frames, [startingFrame])
     }
 
+    func testMovementAndDribbleUseLatestFrameAndCommitOneStepEach() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try PlaySession(play: sample)
+        let originalFrames = session.frames
+        let initial = try XCTUnwrap(originalFrames.last)
+        let moveStart = try XCTUnwrap(initial.players[2])
+        let moveEnd = try XCTUnwrap(Position(x: 15, y: 28))
+
+        try session.draftMovement(by: 2, along: [moveStart, moveEnd])
+        XCTAssertEqual(session.pendingStep?.current?.type, .move)
+        XCTAssertEqual(session.frames, originalFrames)
+        XCTAssertEqual(session.play.actions.count, sample.actions.count)
+
+        try session.confirmPendingStep()
+        XCTAssertNil(session.pendingStep)
+        XCTAssertEqual(session.frames.count, originalFrames.count + 1)
+        XCTAssertEqual(session.frames.last?.players[2], moveEnd)
+        XCTAssertEqual(session.frames.last?.owner, 3)
+
+        let dribbleStart = try XCTUnwrap(session.frames.last?.players[3])
+        let dribbleEnd = try XCTUnwrap(Position(x: 0, y: 0))
+        try session.draftMovement(by: 3, along: [dribbleStart, dribbleEnd])
+        XCTAssertEqual(session.pendingStep?.current?.type, .dribble)
+        try session.confirmPendingStep()
+        try session.confirmPendingStep()
+        XCTAssertEqual(session.frames.count, originalFrames.count + 2)
+        XCTAssertEqual(session.frames.last?.players[3], dribbleEnd)
+        XCTAssertEqual(session.frames.last?.owner, 3)
+        XCTAssertEqual(try PlayJSON.decode(PlayJSON.encode(session.play)).frames(), session.frames)
+    }
+
+    func testInvalidMovementAndCancellationLeaveHistoryIntact() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try PlaySession(play: sample)
+        let originalFrames = session.frames
+        let start = try XCTUnwrap(originalFrames.last?.players[2])
+        let end = try XCTUnwrap(Position(x: 10, y: 12))
+        XCTAssertThrowsError(try session.draftMovement(by: 2, along: [end, start]))
+        XCTAssertThrowsError(try session.draftMovement(by: 2, along: [start, start]))
+        XCTAssertNil(session.pendingStep)
+
+        try session.draftMovement(by: 2, along: [start, end])
+        XCTAssertThrowsError(try session.draftMovement(by: 2, along: [start, start]))
+        XCTAssertEqual(session.pendingStep?.current?.path, [start, end])
+        session.cancelPendingStep()
+        try session.confirmPendingStep()
+        XCTAssertNil(session.pendingStep)
+        XCTAssertEqual(session.frames, originalFrames)
+        XCTAssertEqual(session.play.actions.count, sample.actions.count)
+    }
+
     func testGroupProducesOneFrameAndPassFollowsReceiver() throws {
         let play = try BundledPlaySource.load()
         let frames = try play.frames()
