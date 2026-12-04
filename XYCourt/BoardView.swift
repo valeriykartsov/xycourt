@@ -11,11 +11,18 @@ struct BoardView: View {
     @State private var speed = 1.0
     @State private var showingInfo = false
     @State private var contextPlayer: Int?
+    @State private var workingSession: PlaySession?
+    @State private var boardGeneration = 0
+    @State private var showingNewBoardConfirmation = false
+    @State private var boardError: String?
 
     private var palette: BoardPalette { BoardPalette(theme: theme, accent: accent) }
-    private var play: Play { session.play }
-    private var frames: [Frame] { session.frames }
-    private var index: Int { min(max(selected, 0), frames.count - 1) }
+    private var activeSession: PlaySession { workingSession ?? session }
+    private var play: Play { activeSession.play }
+    private var frames: [Frame] { activeSession.frames }
+    private var index: Int { workingSession == nil ? min(max(selected, 0), frames.count - 1) : 0 }
+    private var setup: SetupDraft? { editing ? activeSession.setupDraft : nil }
+    private var courtFrame: Frame { setup?.frame ?? frames[index] }
 
     private var label: String {
         guard index > 0 else { return play.confirmed ? "Выход на площадку" : "Пустая доска" }
@@ -52,28 +59,21 @@ struct BoardView: View {
                 iconButton("list.bullet", "Журнал") {}.disabled(true)
             }
             Rectangle().fill(palette.separator).frame(height: 1)
-            CourtView(frame: frames[index], palette: palette, editing: editing,
-                      contextOpen: contextPlayer != nil) { contextPlayer = $0 }
+            CourtView(frame: courtFrame, palette: palette, editing: editing, contextOpen: contextPlayer != nil,
+                      placement: setup.map { _ in
+                          CourtView.Placement(onPlace: { workingSession?.place($0, at: $1) },
+                                              onAssignBall: { workingSession?.assignBall(to: $0) })
+                      }) { contextPlayer = $0 }
                 .id(index)
                 .id(editing)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(label)
-                    Spacer(minLength: BoardStyle.inset)
-                    Text("\(index + 1) / \(frames.count)")
-                        .foregroundStyle(palette.strongAccent)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .font(BoardStyle.caption)
-                if frames.count > 1 {
-                    Slider(value: Binding(get: { Double(index) }, set: { selected = Int($0) }),
-                           in: 0...Double(frames.count - 1), step: 1)
-                        .frame(minHeight: BoardStyle.touchSize)
-                        .accessibilityLabel("Шаг комбинации")
-                        .accessibilityValue("\(index + 1) из \(frames.count)")
-                }
+                .id(setup != nil)
+                .id(boardGeneration)
+            if let setup {
+                setupControls(setup)
+            } else {
+                timeline
+                controls
             }
-            controls
         }
         .font(BoardStyle.text)
         .foregroundStyle(palette.ink)
@@ -90,22 +90,125 @@ struct BoardView: View {
         .preferredColorScheme(theme.colorScheme)
         .onChange(of: index) { contextPlayer = nil }
         .onChange(of: editing) { contextPlayer = nil }
+        .alert("Создать новую комбинацию?", isPresented: $showingNewBoardConfirmation) {
+            Button("Отмена", role: .cancel) {}
+            Button("Создать", role: .destructive, action: createBoard)
+        } message: {
+            Text("Текущая расстановка будет удалена.")
+        }
+        .alert("Не удалось обновить доску", isPresented: Binding(
+            get: { boardError != nil }, set: { if !$0 { boardError = nil } }
+        )) {
+            Button("Закрыть", role: .cancel) {}
+        } message: {
+            Text(boardError ?? "")
+        }
+    }
+
+    private var timeline: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label)
+                Spacer(minLength: BoardStyle.inset)
+                Text("\(index + 1) / \(frames.count)")
+                    .foregroundStyle(palette.strongAccent)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .font(BoardStyle.caption)
+            if frames.count > 1 {
+                Slider(value: Binding(get: { Double(index) }, set: { selected = Int($0) }),
+                       in: 0...Double(frames.count - 1), step: 1)
+                    .frame(minHeight: BoardStyle.touchSize)
+                    .accessibilityLabel("Шаг комбинации")
+                    .accessibilityValue("\(index + 1) из \(frames.count)")
+            }
+        }
+    }
+
+    private func setupControls(_ setup: SetupDraft) -> some View {
+        let count = setup.frame.players.count
+        return VStack(alignment: .leading, spacing: BoardStyle.inset) {
+            Text("Расстановка")
+                .foregroundStyle(palette.strongAccent)
+            Text(setupHint(setup))
+            HStack(spacing: BoardStyle.inset) {
+                Text("На площадке \(count) / \(SetupDraft.playerNumbers.count)")
+                Spacer(minLength: 0)
+                Button {
+                    do {
+                        try workingSession?.confirmSetup()
+                    } catch {
+                        boardError = "Проверь позиции пяти игроков и владельца мяча."
+                    }
+                } label: {
+                    Text("Подтвердить")
+                        .padding(.horizontal, BoardStyle.inset * 1.5)
+                        .frame(minHeight: BoardStyle.touchSize)
+                        .foregroundStyle(setup.canConfirm ? palette.background : palette.ink)
+                        .background(setup.canConfirm ? palette.strongAccent : palette.surface)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!setup.canConfirm)
+            }
+        }
+        .font(BoardStyle.caption)
+    }
+
+    private func setupHint(_ setup: SetupDraft) -> String {
+        if setup.frame.players.count < SetupDraft.playerNumbers.count {
+            return "Перетащи либо выбери номер и точку"
+        }
+        return setup.canConfirm ? "Подтверди выход на площадку" : "Коснись игрока, чтобы дать мяч"
+    }
+
+    private func requestNewBoard() {
+        let draft = workingSession?.setupDraft
+        if workingSession?.play.confirmed == true || draft?.frame.players.isEmpty == false {
+            showingNewBoardConfirmation = true
+        } else {
+            createBoard()
+        }
+    }
+
+    private func createBoard() {
+        do {
+            workingSession = try PlaySession.newBoard(court: session.play.court)
+            boardGeneration += 1
+            contextPlayer = nil
+            editing = true
+        } catch {
+            boardError = "Проверь параметры площадки."
+        }
     }
 
     private func playerContext(_ id: Int) -> some View {
-        let possession = frames[index].owner == id ? "с мячом" : "без мяча"
+        let hasBall = courtFrame.owner == id
         return ZStack(alignment: .bottom) {
             Color.black.opacity(0.3)
                 .ignoresSafeArea()
                 .onTapGesture { contextPlayer = nil }
                 .accessibilityHidden(true)
 
-            HStack(spacing: BoardStyle.inset) {
-                Text("№\(id) · \(possession)")
-                    .font(BoardStyle.title)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                iconButton("xmark", "Закрыть действия игрока") { contextPlayer = nil }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: BoardStyle.inset) {
+                    Text("№\(id) · \(hasBall ? "с мячом" : "без мяча")")
+                        .font(BoardStyle.title)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    iconButton("xmark", "Закрыть действия игрока") { contextPlayer = nil }
+                }
+                if setup != nil && !hasBall {
+                    Button {
+                        workingSession?.assignBall(to: id)
+                        contextPlayer = nil
+                    } label: {
+                        Label("Дать мяч", systemImage: "basketball")
+                            .frame(maxWidth: .infinity, minHeight: BoardStyle.touchSize, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(.horizontal, BoardStyle.inset)
             .foregroundStyle(palette.ink)
@@ -119,8 +222,8 @@ struct BoardView: View {
 
     private var headerCommands: some View {
         HStack(spacing: 0) {
+            iconButton("plus", "Новая комбинация", action: requestNewBoard)
             Group {
-                iconButton("plus", "Новая комбинация") {}
                 iconButton("plus.square.on.square", "Копировать") {}
                 iconButton("trash", "Удалить комбинацию") {}
                 iconButton("square.and.arrow.down", "Сохранить") {}

@@ -2,6 +2,62 @@ import XCTest
 @testable import XYCourt
 
 final class PlayTests: XCTestCase {
+    func testIncompleteSetupKeepsTheDraftAndEmptyDocument() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try PlaySession.newBoard(court: sample.court)
+        let position = try XCTUnwrap(Position(x: 0, y: 28))
+        XCTAssertNil(Position(x: 15.1, y: 28))
+        session.place(0, at: position)
+        session.place(1, at: position)
+        session.assignBall(to: 2)
+        XCTAssertNil(session.setupDraft?.frame.owner)
+
+        session.assignBall(to: 1)
+        XCTAssertThrowsError(try session.confirmSetup())
+        XCTAssertEqual(session.setupDraft?.frame, Frame(players: [1: position], owner: 1))
+        XCTAssertFalse(session.play.confirmed)
+        XCTAssertEqual(session.frames, [Frame(players: [:], owner: nil)])
+
+        var withoutBall = try PlaySession.newBoard(court: sample.court)
+        for id in SetupDraft.playerNumbers { withoutBall.place(id, at: position) }
+        XCTAssertEqual(withoutBall.setupDraft?.canConfirm, false)
+        XCTAssertThrowsError(try withoutBall.confirmSetup())
+    }
+
+    func testSetupReplacesBallOwnerAndMovesAPlacedPlayer() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try PlaySession.newBoard(court: sample.court)
+        let first = try XCTUnwrap(Position(x: 2, y: 4))
+        let next = try XCTUnwrap(Position(x: 15, y: 28))
+        session.place(1, at: first)
+        session.place(5, at: first)
+        session.assignBall(to: 1)
+        session.assignBall(to: 5)
+        session.place(5, at: next)
+        XCTAssertEqual(session.setupDraft?.frame, Frame(players: [1: first, 5: next], owner: 5))
+    }
+
+    func testSetupConfirmationCreatesOnlyTheStartingFrameAndRoundTrips() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try PlaySession.newBoard(court: sample.court)
+        for id in SetupDraft.playerNumbers.reversed() {
+            session.place(id, at: try XCTUnwrap(Position(x: Double(id), y: 14)))
+        }
+        session.assignBall(to: 3)
+        let startingFrame = try XCTUnwrap(session.setupDraft?.frame)
+        XCTAssertEqual(session.setupDraft?.canConfirm, true)
+        try session.confirmSetup()
+
+        XCTAssertTrue(session.play.confirmed)
+        XCTAssertTrue(session.play.actions.isEmpty)
+        XCTAssertNil(session.setupDraft)
+        XCTAssertEqual(session.frames, [startingFrame])
+        let data = try PlayJSON.encode(session.play)
+        XCTAssertEqual(try PlayJSON.decode(data).frames(), [startingFrame])
+        XCTAssertThrowsError(try session.confirmSetup())
+        XCTAssertEqual(session.frames, [startingFrame])
+    }
+
     func testGroupProducesOneFrameAndPassFollowsReceiver() throws {
         let play = try BundledPlaySource.load()
         let frames = try play.frames()

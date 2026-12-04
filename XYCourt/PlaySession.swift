@@ -3,19 +3,67 @@ struct PendingStep {
     let current: Action?
 }
 
+struct SetupDraft {
+    static let playerNumbers = 1...5
+
+    private(set) var frame = Frame(players: [:], owner: nil)
+
+    var canConfirm: Bool {
+        frame.players.count == Self.playerNumbers.count && frame.owner != nil
+    }
+
+    mutating func place(_ player: Int, at position: Position) {
+        guard Self.playerNumbers.contains(player) else { return }
+        frame.players[player] = position
+    }
+
+    mutating func assignBall(to player: Int) {
+        guard frame.players[player] != nil else { return }
+        frame.owner = player
+    }
+}
+
 enum PlaySessionError: Error {
     case setupRequired
+    case incompleteSetup
     case incompleteStep
 }
 
 struct PlaySession {
     private(set) var play: Play
     private(set) var frames: [Frame]
+    private(set) var setupDraft: SetupDraft?
     var pendingStep: PendingStep?
 
     init(play: Play) throws {
         self.play = play
         frames = try play.frames()
+        setupDraft = play.confirmed ? nil : SetupDraft()
+    }
+
+    static func newBoard(court: Play.Court) throws -> PlaySession {
+        try PlaySession(play: Play(schemaVersion: Play.currentSchemaVersion, court: court,
+                                   name: "Новая комбинация", players: [:], owner: nil,
+                                   confirmed: false, actions: []))
+    }
+
+    mutating func place(_ player: Int, at position: Position) {
+        setupDraft?.place(player, at: position)
+    }
+
+    mutating func assignBall(to player: Int) {
+        setupDraft?.assignBall(to: player)
+    }
+
+    mutating func confirmSetup() throws {
+        guard let setupDraft, setupDraft.canConfirm else { throw PlaySessionError.incompleteSetup }
+        let candidate = Play(schemaVersion: play.schemaVersion, court: play.court, name: play.name,
+                             players: setupDraft.frame.players, owner: setupDraft.frame.owner,
+                             confirmed: true, actions: [])
+        let candidateFrames = try candidate.frames()
+        play = candidate
+        frames = candidateFrames
+        self.setupDraft = nil
     }
 
     mutating func cancelPendingStep() {

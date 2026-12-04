@@ -4,13 +4,18 @@ struct Position: Codable, Equatable {
     let x: Double
     let y: Double
 
+    init?(x: Double, y: Double) {
+        guard (0...15).contains(x), (0...28).contains(y) else { return nil }
+        self.x = x
+        self.y = y
+    }
+
     init(from decoder: Decoder) throws {
         var values = try decoder.unkeyedContainer()
-        x = try values.decode(Double.self)
-        y = try values.decode(Double.self)
-        guard values.isAtEnd, (0...15).contains(x), (0...28).contains(y) else {
-            throw PlayError.invalid
-        }
+        let x = try values.decode(Double.self)
+        let y = try values.decode(Double.self)
+        guard values.isAtEnd, let position = Position(x: x, y: y) else { throw PlayError.invalid }
+        self = position
     }
 
     func encode(to encoder: Encoder) throws {

@@ -5,10 +5,18 @@ struct CourtView: View {
     let palette: BoardPalette
     let editing: Bool
     let contextOpen: Bool
+    var placement: Placement?
     let onPlayerHold: (Int) -> Void
 
     @State private var selectedPlayer: Int?
     @State private var preview: DragPreview?
+    @State private var traySelection: Int?
+    @State private var placementPreview: (player: Int, center: CGPoint)?
+
+    struct Placement {
+        let onPlace: (Int, Position) -> Void
+        let onAssignBall: (Int) -> Void
+    }
 
     private struct DragPreview {
         let player: Int
@@ -17,15 +25,18 @@ struct CourtView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let unit = min(geo.size.width / 15, geo.size.height / 28)
+            let courtHeight = max(0, geo.size.height - (placement == nil ? 0 : BoardStyle.touchSize))
+            let unit = min(geo.size.width / 15, courtHeight / 28)
             let width = 15 * unit
             let height = 28 * unit
-            let bounds = CGRect(x: (geo.size.width - width) / 2, y: (geo.size.height - height) / 2,
+            let bounds = CGRect(x: (geo.size.width - width) / 2, y: (courtHeight - height) / 2,
                                 width: width, height: height)
             let players = frame.players.mapValues {
                 CGPoint(x: bounds.minX + $0.x * unit, y: bounds.minY + $0.y * unit)
             }
-            let area = CourtGestureArea(bounds: bounds, players: players)
+            let trayPlayers = trayCenters(width: geo.size.width, courtHeight: courtHeight)
+            let area = CourtGestureArea(bounds: bounds, players: players,
+                                        trayPlayers: trayPlayers.filter { players[$0.key] == nil })
 
             ZStack {
                 ZStack {
@@ -43,28 +54,57 @@ struct CourtView: View {
                 }
 
                 ForEach(players.keys.sorted(), id: \.self) { id in
-                    if let center = players[id] {
+                    if let center = players[id], placementPreview?.player != id {
                         player(id)
                             .position(center)
                     }
                 }
 
+                if placement != nil {
+                    if players.count == SetupDraft.playerNumbers.count {
+                        Text(frame.owner.map { "Мяч · №\($0)" } ?? "Мяч · не назначен")
+                            .font(BoardStyle.caption)
+                            .position(x: geo.size.width / 2, y: courtHeight + BoardStyle.touchSize / 2)
+                    } else {
+                        ForEach(SetupDraft.playerNumbers, id: \.self) { id in
+                            if let center = trayPlayers[id] {
+                                trayMarker(id)
+                                    .position(center)
+                            }
+                        }
+                    }
+                    if let placementPreview {
+                        player(placementPreview.player)
+                            .position(placementPreview.center)
+                            .accessibilityHidden(true)
+                    }
+                }
+
                 if editing && !contextOpen {
-                    CourtTouchSurface(area: area) { handle($0, in: area) }
+                    CourtTouchSurface(area: area, placingPlayers: placement != nil) { handle($0, in: area) }
                         .id([bounds.minX, bounds.minY, width, height])
                         .accessibilityHidden(true)
                 }
             }
             .onChange(of: bounds) {
                 preview = nil
+                placementPreview = nil
             }
             .onChange(of: contextOpen) {
-                if contextOpen { preview = nil }
+                if contextOpen {
+                    preview = nil
+                    placementPreview = nil
+                    traySelection = nil
+                }
             }
         }
     }
 
     private func handle(_ event: CourtGesture.Event, in area: CourtGestureArea) {
+        if let placement {
+            handlePlacement(event, in: area, using: placement)
+            return
+        }
         switch event {
         case let .tap(id):
             selectedPlayer = id
@@ -81,13 +121,76 @@ struct CourtView: View {
             }
         case .clearDrag:
             preview = nil
+        case .courtTap, .drop:
+            break
         }
+    }
+
+    private func handlePlacement(_ event: CourtGesture.Event, in area: CourtGestureArea, using placement: Placement) {
+        switch event {
+        case let .tap(id?):
+            if frame.players[id] == nil {
+                traySelection = id
+            } else {
+                placement.onAssignBall(id)
+                traySelection = nil
+            }
+        case let .courtTap(point):
+            if let traySelection, let position = area.position(at: point) {
+                placement.onPlace(traySelection, position)
+                self.traySelection = nil
+            }
+        case let .hold(id):
+            onPlayerHold(id)
+        case let .drag(id, point):
+            placementPreview = (id, point)
+        case let .drop(id, point):
+            if let position = area.position(at: point) {
+                placement.onPlace(id, position)
+                traySelection = nil
+            }
+            placementPreview = nil
+        case .clearDrag:
+            placementPreview = nil
+        case .tap(nil):
+            break
+        }
+    }
+
+    private func trayCenters(width: CGFloat, courtHeight: CGFloat) -> [Int: CGPoint] {
+        guard placement != nil else { return [:] }
+        let stride = BoardStyle.touchSize + 4
+        return Dictionary(uniqueKeysWithValues: SetupDraft.playerNumbers.map { id in
+            (id, CGPoint(x: width / 2 + CGFloat(id - 3) * stride,
+                         y: courtHeight + BoardStyle.touchSize / 2))
+        })
+    }
+
+    private func trayMarker(_ id: Int) -> some View {
+        let placed = frame.players[id] != nil
+        let selected = traySelection == id
+        return Button {
+            traySelection = id
+        } label: {
+            Text(String(id))
+                .font(BoardStyle.playerNumber)
+                .frame(width: BoardStyle.playerSize, height: BoardStyle.playerSize)
+                .background(selected ? palette.strongAccent : palette.surface)
+                .foregroundStyle(selected ? palette.background : palette.ink)
+                .opacity(placed || placementPreview?.player == id ? 0.35 : 1)
+                .frame(width: BoardStyle.touchSize, height: BoardStyle.touchSize)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(placed)
+        .accessibilityLabel("Выбрать игрока \(id)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
     private func player(_ id: Int) -> some View {
         let hasBall = frame.owner == id
-        let isSelected = id == (preview?.player ?? selectedPlayer)
+        let isSelected = id == (placementPreview?.player ?? preview?.player ?? selectedPlayer)
         let halfSize = BoardStyle.playerSize / 2
         let marker = Text(String(id))
             .font(BoardStyle.playerNumber)
@@ -117,7 +220,11 @@ struct CourtView: View {
             .accessibilityLabel("Игрок \(id)" + (hasBall ? ", с мячом" : ""))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
 
-        if editing {
+        if let placement {
+            marker
+                .accessibilityAction { placement.onAssignBall(id) }
+                .accessibilityAction(named: Text("Действия игрока")) { onPlayerHold(id) }
+        } else if editing {
             marker
                 .accessibilityAction { selectedPlayer = id }
                 .accessibilityAction(named: Text("Действия игрока")) { onPlayerHold(id) }

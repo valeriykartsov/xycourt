@@ -4,8 +4,17 @@ import UIKit
 struct CourtGestureArea {
     let bounds: CGRect
     let players: [Int: CGPoint]
+    var trayPlayers: [Int: CGPoint] = [:]
 
     func player(at point: CGPoint) -> Int? {
+        nearestPlayer(at: point, in: players)
+    }
+
+    func trayPlayer(at point: CGPoint) -> Int? {
+        nearestPlayer(at: point, in: trayPlayers)
+    }
+
+    private func nearestPlayer(at point: CGPoint, in players: [Int: CGPoint]) -> Int? {
         let halfSize = BoardStyle.touchSize / 2
         return players.compactMap { id, center -> (id: Int, distance: CGFloat)? in
             let dx = abs(center.x - point.x)
@@ -19,6 +28,12 @@ struct CourtGestureArea {
         CGPoint(x: min(max(point.x, bounds.minX), bounds.maxX),
                 y: min(max(point.y, bounds.minY), bounds.maxY))
     }
+
+    func position(at point: CGPoint) -> Position? {
+        guard bounds.width > 0, bounds.height > 0 else { return nil }
+        return Position(x: (point.x - bounds.minX) / bounds.width * 15,
+                        y: (point.y - bounds.minY) / bounds.height * 28)
+    }
 }
 
 struct CourtGesture {
@@ -27,14 +42,16 @@ struct CourtGesture {
 
     enum Event: Equatable {
         case tap(Int?)
+        case courtTap(CGPoint)
         case hold(Int)
         case drag(Int, CGPoint)
+        case drop(Int, CGPoint)
         case clearDrag
     }
 
     private enum Phase {
         case idle
-        case pressed(Int?, origin: CGPoint)
+        case pressed(Int?, origin: CGPoint, canHold: Bool)
         case dragging(Int)
         case held
     }
@@ -42,22 +59,23 @@ struct CourtGesture {
     private var phase = Phase.idle
 
     var isWaitingForHold: Bool {
-        if case .pressed(.some, _) = phase { return true }
+        if case .pressed(.some, _, true) = phase { return true }
         return false
     }
 
     mutating func begin(at point: CGPoint, in area: CourtGestureArea, contacts: Int) -> Event? {
         guard contacts == 1 else { return cancel() }
-        let player = area.player(at: point)
+        let trayPlayer = area.trayPlayer(at: point)
+        let player = trayPlayer ?? area.player(at: point)
         if player != nil || area.bounds.contains(point) {
-            phase = .pressed(player, origin: point)
+            phase = .pressed(player, origin: point, canHold: trayPlayer == nil)
         }
         return nil
     }
 
     mutating func move(to point: CGPoint) -> Event? {
         switch phase {
-        case let .pressed(player, origin) where movedFarEnough(from: origin, to: point):
+        case let .pressed(player, origin, _) where movedFarEnough(from: origin, to: point):
             guard let player else {
                 phase = .idle
                 return nil
@@ -72,15 +90,22 @@ struct CourtGesture {
     }
 
     mutating func hold() -> Event? {
-        guard case let .pressed(player?, _) = phase else { return nil }
+        guard case let .pressed(player?, _, true) = phase else { return nil }
         phase = .held
         return .hold(player)
     }
 
-    mutating func end(at point: CGPoint) -> Event? {
-        if case let .pressed(player, origin) = phase, !movedFarEnough(from: origin, to: point) {
+    mutating func end(at point: CGPoint, placingPlayers: Bool = false) -> Event? {
+        if case let .pressed(player, origin, _) = phase {
             phase = .idle
-            return .tap(player)
+            if !movedFarEnough(from: origin, to: point) {
+                return placingPlayers && player == nil ? .courtTap(point) : .tap(player)
+            }
+            if placingPlayers, let player { return .drop(player, point) }
+        }
+        if placingPlayers, case let .dragging(player) = phase {
+            phase = .idle
+            return .drop(player, point)
         }
         return cancel()
     }
@@ -98,6 +123,7 @@ struct CourtGesture {
 
 struct CourtTouchSurface: UIViewRepresentable {
     let area: CourtGestureArea
+    var placingPlayers = false
     let onEvent: (CourtGesture.Event) -> Void
 
     func makeUIView(context: Context) -> TouchView {
@@ -110,11 +136,13 @@ struct CourtTouchSurface: UIViewRepresentable {
 
     func updateUIView(_ view: TouchView, context: Context) {
         view.area = area
+        view.placingPlayers = placingPlayers
         view.onEvent = onEvent
     }
 
     final class TouchView: UIView {
         var area: CourtGestureArea?
+        var placingPlayers = false
         var onEvent: ((CourtGesture.Event) -> Void)?
 
         private var gesture = CourtGesture()
@@ -155,7 +183,7 @@ struct CourtTouchSurface: UIViewRepresentable {
             contacts.subtract(touches)
             guard let primary, touches.contains(primary) else { return }
             self.primary = nil
-            deliver(gesture.end(at: primary.location(in: self)))
+            deliver(gesture.end(at: primary.location(in: self), placingPlayers: placingPlayers))
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
