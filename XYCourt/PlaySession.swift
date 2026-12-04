@@ -70,6 +70,23 @@ struct PlaySession {
         pendingStep = nil
     }
 
+    mutating func beginPass(by player: Int) throws {
+        guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
+        guard pendingStep == nil, frame.owner == player, frame.players[player] != nil else {
+            throw PlayError.invalid
+        }
+        let action = Action(type: .pass, player: player, path: nil, to: nil)
+        pendingStep = PendingStep(queued: [], current: action)
+    }
+
+    mutating func choosePassRecipient(_ player: Int) throws {
+        guard let pendingStep, let current = pendingStep.current, current.type == .pass else {
+            throw PlayError.invalid
+        }
+        let action = Action(type: .pass, player: current.player, path: nil, to: player)
+        try updateValidatedDraft(action, queued: pendingStep.queued)
+    }
+
     mutating func draftMovement(by player: Int, along path: [Position]) throws {
         guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
         guard pendingStep == nil else { throw PlayError.invalid }
@@ -89,9 +106,13 @@ struct PlaySession {
     }
 
     private mutating func updateMovementDraft(_ action: Action, queued: [Action]) throws {
-        guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
         guard action.isMovement, let path = action.path, let end = path.last,
               path.dropLast().contains(where: { $0 != end }) else { throw PlayError.invalid }
+        try updateValidatedDraft(action, queued: queued)
+    }
+
+    private mutating func updateValidatedDraft(_ action: Action, queued: [Action]) throws {
+        guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
         let step = try Step(members: queued + [action])
         _ = try frame.applying(step.members)
         pendingStep = PendingStep(queued: queued, current: action)
@@ -102,7 +123,7 @@ struct PlaySession {
         guard play.confirmed, let lastFrame = frames.last else {
             throw PlaySessionError.setupRequired
         }
-        guard let current = pendingStep.current else {
+        guard let current = pendingStep.current, current.type != .pass || current.to != nil else {
             throw PlaySessionError.incompleteStep
         }
 

@@ -24,15 +24,19 @@ struct BoardView: View {
     private var index: Int { min(max(workingSession == nil ? selected : workingIndex, 0), frames.count - 1) }
     private var setup: SetupDraft? { editing ? activeSession.setupDraft : nil }
     private var courtFrame: Frame { setup?.frame ?? frames[index] }
+    private var draftAction: Action? { editing ? activeSession.pendingStep?.current : nil }
     private var draftMovement: Action? {
-        guard editing, let action = activeSession.pendingStep?.current, action.isMovement else { return nil }
+        guard let action = draftAction, action.isMovement else { return nil }
         return action
     }
-    private var confirmedMovements: [Action] {
+    private var draftPass: Action? { draftAction?.type == .pass ? draftAction : nil }
+    private var confirmedActions: [Action] {
         guard index > 0 else { return [] }
-        return play.actions[index - 1].members.filter(\.isMovement)
+        return play.actions[index - 1].members
     }
-    private var canDrawMovement: Bool { editing && play.confirmed && index == frames.count - 1 }
+    private var canStartAction: Bool {
+        editing && play.confirmed && index == frames.count - 1 && activeSession.pendingStep == nil
+    }
 
     private var label: String {
         guard index > 0 else { return play.confirmed ? "Выход на площадку" : "Пустая доска" }
@@ -65,7 +69,7 @@ struct BoardView: View {
                 Spacer(minLength: 0)
                 if editing {
                     iconButton("xmark", "Выйти из редактора") { editing = false }
-                        .disabled(draftMovement != nil)
+                        .disabled(draftAction != nil)
                 }
                 iconButton("list.bullet", "Журнал") {}.disabled(true)
             }
@@ -74,8 +78,9 @@ struct BoardView: View {
                       placement: setup.map { _ in
                           CourtView.Placement(onPlace: { workingSession?.place($0, at: $1) },
                                               onAssignBall: { workingSession?.assignBall(to: $0) })
-                      }, draftMovement: draftMovement, confirmedMovements: confirmedMovements,
-                      onMovement: canDrawMovement ? draftMovementByPlayer : nil,
+                      }, draftMovement: draftMovement, draftPass: draftPass, confirmedActions: confirmedActions,
+                      onMovement: canStartAction ? draftMovementByPlayer : nil,
+                      onPassRecipient: choosePassRecipient,
                       onRouteEdit: { reviseMovement(path: $0) }) { contextPlayer = $0 }
                 .id(index)
                 .id(editing)
@@ -97,8 +102,8 @@ struct BoardView: View {
                 setupControls(setup)
             } else {
                 timeline
-                if let draftMovement {
-                    movementControls(draftMovement)
+                if let draftAction {
+                    actionControls(draftAction)
                 } else {
                     controls
                 }
@@ -150,7 +155,7 @@ struct BoardView: View {
                     .frame(minHeight: BoardStyle.touchSize)
                     .accessibilityLabel("Шаг комбинации")
                     .accessibilityValue("\(index + 1) из \(frames.count)")
-                    .disabled(draftMovement != nil)
+                    .disabled(draftAction != nil)
             }
         }
     }
@@ -169,7 +174,7 @@ struct BoardView: View {
     }
 
     private func draftMovementByPlayer(_ player: Int, _ path: [Position]) {
-        guard canDrawMovement else { return }
+        guard canStartAction else { return }
         do {
             var candidate = activeSession
             try candidate.draftMovement(by: player, along: path)
@@ -177,6 +182,27 @@ struct BoardView: View {
             workingSession = candidate
         } catch {
             boardError = "Не удалось подготовить путь. Перетащи игрока ещё раз."
+        }
+    }
+
+    private func beginPass(by player: Int) {
+        guard canStartAction else { return }
+        contextPlayer = nil
+        do {
+            var candidate = activeSession
+            try candidate.beginPass(by: player)
+            workingIndex = index
+            workingSession = candidate
+        } catch {
+            boardError = "Не удалось начать передачу. Выбери игрока с мячом."
+        }
+    }
+
+    private func choosePassRecipient(_ player: Int) {
+        do {
+            try workingSession?.choosePassRecipient(player)
+        } catch {
+            boardError = "Не удалось выбрать получателя. Коснись другого игрока."
         }
     }
 
@@ -188,11 +214,16 @@ struct BoardView: View {
         }
     }
 
-    private func movementControls(_ action: Action) -> some View {
-        HStack(spacing: 0) {
+    private func actionControls(_ action: Action) -> some View {
+        let canConfirm = action.type != .pass || action.to != nil
+        return HStack(spacing: 0) {
             iconButton("xmark", "Отменить действие") { workingSession?.cancelPendingStep() }
             Spacer(minLength: 0)
-            if action.type == .dribble {
+            if action.type == .pass {
+                Text(action.to.map { "№\(action.player) → №\($0) · Передача" } ?? "Выбери получателя")
+                    .font(BoardStyle.caption)
+                    .foregroundStyle(palette.strongAccent)
+            } else if action.type == .dribble {
                 Text("№\(action.player) · Дриблинг")
                     .font(BoardStyle.caption)
                     .foregroundStyle(palette.strongAccent)
@@ -206,11 +237,12 @@ struct BoardView: View {
                     try workingSession?.confirmPendingStep()
                     workingIndex = frames.count - 1
                 } catch {
-                    boardError = "Действие осталось в черновике. Проверь путь или отмени действие."
+                    boardError = "Действие осталось в черновике. Проверь детали или отмени действие."
                 }
             }
-            .foregroundStyle(palette.background)
-            .background(palette.strongAccent)
+            .foregroundStyle(canConfirm ? palette.background : palette.ink)
+            .background(canConfirm ? palette.strongAccent : palette.surface)
+            .disabled(!canConfirm)
         }
     }
 
@@ -307,6 +339,15 @@ struct BoardView: View {
                         contextPlayer = nil
                     } label: {
                         Label("Дать мяч", systemImage: "basketball")
+                            .frame(maxWidth: .infinity, minHeight: BoardStyle.touchSize, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else if hasBall && canStartAction {
+                    Button {
+                        beginPass(by: id)
+                    } label: {
+                        Label("Передача", systemImage: "arrow.right")
                             .frame(maxWidth: .infinity, minHeight: BoardStyle.touchSize, alignment: .leading)
                             .contentShape(Rectangle())
                     }

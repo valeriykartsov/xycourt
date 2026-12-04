@@ -162,6 +162,64 @@ final class PlayTests: XCTestCase {
         XCTAssertEqual(session.play.actions.count, sample.actions.count)
     }
 
+    func testPassRecipientCanChangeBeforeOneStepIsConfirmedAndRoundTripped() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try makeSession(from: sample)
+        let start = try XCTUnwrap(session.frames.last)
+        try session.beginPass(by: 1)
+        XCTAssertNil(session.pendingStep?.current?.to)
+        XCTAssertThrowsError(try session.confirmPendingStep())
+
+        try session.choosePassRecipient(4)
+        XCTAssertEqual(session.pendingStep?.current?.to, 4)
+        try session.choosePassRecipient(2)
+        XCTAssertEqual(session.pendingStep?.current?.to, 2)
+        XCTAssertEqual(session.frames, [start])
+        XCTAssertTrue(session.play.actions.isEmpty)
+
+        try session.confirmPendingStep()
+        try session.confirmPendingStep()
+        XCTAssertNil(session.pendingStep)
+        XCTAssertEqual(session.frames, [start, Frame(players: start.players, owner: 2)])
+        let document = try PlayJSON.decode(PlayJSON.encode(session.play))
+        XCTAssertEqual(document.actions.count, 1)
+        let pass = try XCTUnwrap(document.actions.first?.members.first)
+        XCTAssertEqual(pass.type, .pass)
+        XCTAssertEqual(pass.player, 1)
+        XCTAssertEqual(pass.to, 2)
+        XCTAssertNil(pass.path)
+        XCTAssertEqual(try document.frames(), session.frames)
+
+        XCTAssertThrowsError(try session.beginPass(by: 1))
+        XCTAssertNoThrow(try session.beginPass(by: 2))
+    }
+
+    func testInvalidPassChoicesAndCancellationPreserveTheCurrentFrame() throws {
+        let sample = try BundledPlaySource.load()
+        var empty = try PlaySession.newBoard(court: sample.court)
+        XCTAssertThrowsError(try empty.beginPass(by: 1))
+        XCTAssertNil(empty.pendingStep)
+
+        var session = try makeSession(from: sample)
+        let frames = session.frames
+        XCTAssertThrowsError(try session.beginPass(by: 2))
+        XCTAssertThrowsError(try session.choosePassRecipient(4))
+        XCTAssertNil(session.pendingStep)
+
+        try session.beginPass(by: 1)
+        try session.choosePassRecipient(4)
+        XCTAssertThrowsError(try session.beginPass(by: 1))
+        for invalid in [1, 6] {
+            XCTAssertThrowsError(try session.choosePassRecipient(invalid))
+            XCTAssertEqual(session.pendingStep?.current?.to, 4)
+        }
+        session.cancelPendingStep()
+        try session.confirmPendingStep()
+        XCTAssertNil(session.pendingStep)
+        XCTAssertEqual(session.frames, frames)
+        XCTAssertTrue(session.play.actions.isEmpty)
+    }
+
     func testGroupProducesOneFrameAndPassFollowsReceiver() throws {
         let play = try BundledPlaySource.load()
         let frames = try play.frames()
