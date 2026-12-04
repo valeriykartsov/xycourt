@@ -10,6 +10,8 @@
 		809C181315B74ADF86B60201 /* BoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 809C181315B74ADF86B60101 /* BoardView.swift */; };
 		809C181315B74ADF86B60202 /* BundledPlaySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 809C181315B74ADF86B60102 /* BundledPlaySource.swift */; };
 		809C181315B74ADF86B60203 /* PlaySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 809C181315B74ADF86B60103 /* PlaySession.swift */; };
+		809C181315B74ADF86B60204 /* CourtGestures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 809C181315B74ADF86B60104 /* CourtGestures.swift */; };
+		809C181315B74ADF86B60205 /* CourtGestureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 809C181315B74ADF86B60105 /* CourtGestureTests.swift */; };
 		3A4EDDCFB3B84FBCD4324E25 /* Play.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D900BE8EB0B575B5B2D3E41 /* Play.swift */; };
 		3D49F4B1B534C0CCF635B0CA /* PressBreak.json in Resources */ = {isa = PBXBuildFile; fileRef = CA5889D302A11B3AB8D1CCD0 /* PressBreak.json */; };
 		5A32824134F68485F7B3E548 /* XYCourtApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76968D9FCB8F217CC81126D /* XYCourtApp.swift */; };
@@ -36,6 +38,8 @@
 		809C181315B74ADF86B60101 /* BoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardView.swift; sourceTree = "<group>"; };
 		809C181315B74ADF86B60102 /* BundledPlaySource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundledPlaySource.swift; sourceTree = "<group>"; };
 		809C181315B74ADF86B60103 /* PlaySession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaySession.swift; sourceTree = "<group>"; };
+		809C181315B74ADF86B60104 /* CourtGestures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourtGestures.swift; sourceTree = "<group>"; };
+		809C181315B74ADF86B60105 /* CourtGestureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourtGestureTests.swift; sourceTree = "<group>"; };
 		2EA1849C72BB52A51C2F6D2C /* PlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayTests.swift; sourceTree = "<group>"; };
 		9570628FDD1B1DF04B4A9510 /* XYCourt.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = XYCourt.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9D900BE8EB0B575B5B2D3E41 /* Play.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Play.swift; sourceTree = "<group>"; };
@@ -74,6 +78,7 @@
 				D76968D9FCB8F217CC81126D /* XYCourtApp.swift */,
 				809C181315B74ADF86B60101 /* BoardView.swift */,
 				DE7E4483DBCE59FF905200E2 /* CourtView.swift */,
+				809C181315B74ADF86B60104 /* CourtGestures.swift */,
 				9D900BE8EB0B575B5B2D3E41 /* Play.swift */,
 				809C181315B74ADF86B60103 /* PlaySession.swift */,
 				809C181315B74ADF86B60102 /* BundledPlaySource.swift */,
@@ -91,6 +96,7 @@
 			isa = PBXGroup;
 			children = (
 				2EA1849C72BB52A51C2F6D2C /* PlayTests.swift */,
+				809C181315B74ADF86B60105 /* CourtGestureTests.swift */,
 			);
 			path = XYCourtTests;
 			sourceTree = "<group>";
@@ -210,6 +216,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6B2AB63AB8520EA315BC6A62 /* PlayTests.swift in Sources */,
+				809C181315B74ADF86B60205 /* CourtGestureTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -221,6 +228,7 @@
 				809C181315B74ADF86B60201 /* BoardView.swift in Sources */,
 				809C181315B74ADF86B60211 /* DesignSystem.swift in Sources */,
 				6975A8DB707BBFD31BC769D6 /* CourtView.swift in Sources */,
+				809C181315B74ADF86B60204 /* CourtGestures.swift in Sources */,
 				3A4EDDCFB3B84FBCD4324E25 /* Play.swift in Sources */,
 				809C181315B74ADF86B60203 /* PlaySession.swift in Sources */,
 				809C181315B74ADF86B60202 /* BundledPlaySource.swift in Sources */,

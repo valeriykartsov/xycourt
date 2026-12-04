@@ -3,34 +3,104 @@ import SwiftUI
 struct CourtView: View {
     let frame: Frame
     let palette: BoardPalette
+    let editing: Bool
+    let contextOpen: Bool
+    let onPlayerHold: (Int) -> Void
+
+    @State private var selectedPlayer: Int?
+    @State private var preview: DragPreview?
+
+    private struct DragPreview {
+        let player: Int
+        var points: [CGPoint]
+    }
 
     var body: some View {
         GeometryReader { geo in
             let unit = min(geo.size.width / 15, geo.size.height / 28)
-            ZStack(alignment: .topLeading) {
-                dotGrid(unit: unit)
-                markings(unit: unit).stroke(palette.courtLine, lineWidth: 1)
-                ForEach(frame.players.keys.sorted(), id: \.self) { id in
-                    if let p = frame.players[id] {
+            let width = 15 * unit
+            let height = 28 * unit
+            let bounds = CGRect(x: (geo.size.width - width) / 2, y: (geo.size.height - height) / 2,
+                                width: width, height: height)
+            let players = frame.players.mapValues {
+                CGPoint(x: bounds.minX + $0.x * unit, y: bounds.minY + $0.y * unit)
+            }
+            let area = CourtGestureArea(bounds: bounds, players: players)
+
+            ZStack {
+                ZStack {
+                    dotGrid(unit: unit)
+                    markings(unit: unit).stroke(palette.courtLine, lineWidth: 1)
+                }
+                .frame(width: width, height: height)
+                .position(x: bounds.midX, y: bounds.midY)
+
+                if let preview {
+                    Path { $0.addLines(preview.points) }
+                        .stroke(preview.player == frame.owner ? palette.strongAccent : palette.ink,
+                                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .accessibilityHidden(true)
+                }
+
+                ForEach(players.keys.sorted(), id: \.self) { id in
+                    if let center = players[id] {
                         player(id)
-                            .position(x: CGFloat(p.x) * unit, y: CGFloat(p.y) * unit)
+                            .position(center)
                     }
                 }
+
+                if editing && !contextOpen {
+                    CourtTouchSurface(area: area) { handle($0, in: area) }
+                        .id([bounds.minX, bounds.minY, width, height])
+                        .accessibilityHidden(true)
+                }
             }
-            .frame(width: 15 * unit, height: 28 * unit)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: bounds) {
+                preview = nil
+            }
+            .onChange(of: contextOpen) {
+                if contextOpen { preview = nil }
+            }
         }
     }
 
+    private func handle(_ event: CourtGesture.Event, in area: CourtGestureArea) {
+        switch event {
+        case let .tap(id):
+            selectedPlayer = id
+        case let .hold(id):
+            onPlayerHold(id)
+        case let .drag(id, location):
+            let point = area.clamped(location)
+            if let last = preview?.points.last {
+                if hypot(point.x - last.x, point.y - last.y) >= 2 {
+                    preview?.points.append(point)
+                }
+            } else if let start = area.players[id] {
+                preview = DragPreview(player: id, points: [start, point])
+            }
+        case .clearDrag:
+            preview = nil
+        }
+    }
+
+    @ViewBuilder
     private func player(_ id: Int) -> some View {
         let hasBall = frame.owner == id
+        let isSelected = id == (preview?.player ?? selectedPlayer)
         let halfSize = BoardStyle.playerSize / 2
-        return Text(String(id))
+        let marker = Text(String(id))
             .font(BoardStyle.playerNumber)
             .foregroundStyle(palette.background)
             .frame(width: BoardStyle.playerSize, height: BoardStyle.playerSize)
             .background(hasBall ? palette.strongAccent : palette.ink)
             .overlay {
+                if isSelected {
+                    Rectangle()
+                        .strokeBorder(palette.strongAccent, lineWidth: 1.5)
+                        .frame(width: 40, height: 40)
+                        .allowsHitTesting(false)
+                }
                 if hasBall {
                     Image(systemName: "basketball.fill")
                         .font(.system(size: 16))
@@ -45,6 +115,15 @@ struct CourtView: View {
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Игрок \(id)" + (hasBall ? ", с мячом" : ""))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+        if editing {
+            marker
+                .accessibilityAction { selectedPlayer = id }
+                .accessibilityAction(named: Text("Действия игрока")) { onPlayerHold(id) }
+        } else {
+            marker
+        }
     }
 
     private func dotGrid(unit: CGFloat) -> some View {

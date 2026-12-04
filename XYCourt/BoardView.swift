@@ -10,6 +10,7 @@ struct BoardView: View {
     @State private var editing = false
     @State private var speed = 1.0
     @State private var showingInfo = false
+    @State private var contextPlayer: Int?
 
     private var palette: BoardPalette { BoardPalette(theme: theme, accent: accent) }
     private var play: Play { session.play }
@@ -51,7 +52,10 @@ struct BoardView: View {
                 iconButton("list.bullet", "Журнал") {}.disabled(true)
             }
             Rectangle().fill(palette.separator).frame(height: 1)
-            CourtView(frame: frames[index], palette: palette)
+            CourtView(frame: frames[index], palette: palette, editing: editing,
+                      contextOpen: contextPlayer != nil) { contextPlayer = $0 }
+                .id(index)
+                .id(editing)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(label)
@@ -76,8 +80,41 @@ struct BoardView: View {
         .padding(.horizontal, BoardStyle.inset)
         .padding(.bottom, BoardStyle.inset)
         .background(palette.background.ignoresSafeArea())
+        .accessibilityHidden(contextPlayer != nil)
+        .overlay {
+            if let contextPlayer {
+                playerContext(contextPlayer)
+            }
+        }
         .tint(palette.highlight)
         .preferredColorScheme(theme.colorScheme)
+        .onChange(of: index) { contextPlayer = nil }
+        .onChange(of: editing) { contextPlayer = nil }
+    }
+
+    private func playerContext(_ id: Int) -> some View {
+        let possession = frames[index].owner == id ? "с мячом" : "без мяча"
+        return ZStack(alignment: .bottom) {
+            Color.black.opacity(0.3)
+                .ignoresSafeArea()
+                .onTapGesture { contextPlayer = nil }
+                .accessibilityHidden(true)
+
+            HStack(spacing: BoardStyle.inset) {
+                Text("№\(id) · \(possession)")
+                    .font(BoardStyle.title)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                iconButton("xmark", "Закрыть действия игрока") { contextPlayer = nil }
+            }
+            .padding(.horizontal, BoardStyle.inset)
+            .foregroundStyle(palette.ink)
+            .background(palette.background)
+            .overlay(alignment: .top) {
+                Rectangle().fill(palette.separator).frame(height: 1)
+            }
+            .accessibilityAction(.escape) { contextPlayer = nil }
+        }
     }
 
     private var headerCommands: some View {
