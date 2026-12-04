@@ -37,6 +37,8 @@ struct Action: Codable {
     let path: [Position]?
     let to: Int?
 
+    var isTransfer: Bool { type == .pass || type == .handoff }
+
     var isMovement: Bool {
         type == .move || type == .screen || type == .dribble
     }
@@ -77,8 +79,24 @@ struct Frame: Equatable {
     var players: [Int: Position]
     var owner: Int?
 
+    static let handoffRadius: Double = 2
+
+    func recipients(for action: Action) -> Set<Int> {
+        guard action.isTransfer, owner == action.player, let sender = players[action.player] else { return [] }
+        return Set(players.compactMap { id, position in
+            guard id != action.player,
+                  action.type == .pass || Self.isWithinHandoffRange(sender, position, radius: Self.handoffRadius)
+            else { return nil }
+            return id
+        })
+    }
+
+    private static func isWithinHandoffRange(_ sender: Position, _ receiver: Position, radius: Double) -> Bool {
+        hypot(sender.x - receiver.x, sender.y - receiver.y) <= radius
+    }
+
     // Read preconditions from self. Commit all endpoints together.
-    func applying(_ actions: [Action], handoffRadius: Double = 2) throws -> Frame {
+    func applying(_ actions: [Action], handoffRadius: Double = Frame.handoffRadius) throws -> Frame {
         var next = self
         var actors = Set<Int>()
         for action in actions {
@@ -102,8 +120,8 @@ struct Frame: Equatable {
         for action in actions where action.type == .handoff {
             guard let from = players[action.player], let receiver = action.to,
                   let before = players[receiver], let after = next.players[receiver],
-                  hypot(from.x - before.x, from.y - before.y) <= handoffRadius,
-                  hypot(from.x - after.x, from.y - after.y) <= handoffRadius
+                  Self.isWithinHandoffRange(from, before, radius: handoffRadius),
+                  Self.isWithinHandoffRange(from, after, radius: handoffRadius)
             else { throw PlayError.invalid }
         }
         return next

@@ -29,7 +29,7 @@ struct BoardView: View {
         guard let action = draftAction, action.isMovement else { return nil }
         return action
     }
-    private var draftPass: Action? { draftAction?.type == .pass ? draftAction : nil }
+    private var draftTransfer: Action? { draftAction?.isTransfer == true ? draftAction : nil }
     private var confirmedActions: [Action] {
         guard index > 0 else { return [] }
         return play.actions[index - 1].members
@@ -78,9 +78,9 @@ struct BoardView: View {
                       placement: setup.map { _ in
                           CourtView.Placement(onPlace: { workingSession?.place($0, at: $1) },
                                               onAssignBall: { workingSession?.assignBall(to: $0) })
-                      }, draftMovement: draftMovement, draftPass: draftPass, confirmedActions: confirmedActions,
+                      }, draftMovement: draftMovement, draftTransfer: draftTransfer, confirmedActions: confirmedActions,
                       onMovement: canStartAction ? draftMovementByPlayer : nil,
-                      onPassRecipient: choosePassRecipient,
+                      onTransferRecipient: chooseTransferRecipient,
                       onRouteEdit: { reviseMovement(path: $0) }) { contextPlayer = $0 }
                 .id(index)
                 .id(editing)
@@ -185,12 +185,12 @@ struct BoardView: View {
         }
     }
 
-    private func beginPass(by player: Int) {
+    private func beginTransfer(by player: Int, type: Action.Kind = .pass) {
         guard canStartAction else { return }
         contextPlayer = nil
         do {
             var candidate = activeSession
-            try candidate.beginPass(by: player)
+            try candidate.beginTransfer(by: player, type: type)
             workingIndex = index
             workingSession = candidate
         } catch {
@@ -198,9 +198,9 @@ struct BoardView: View {
         }
     }
 
-    private func choosePassRecipient(_ player: Int) {
+    private func chooseTransferRecipient(_ player: Int) {
         do {
-            try workingSession?.choosePassRecipient(player)
+            try workingSession?.chooseTransferRecipient(player)
         } catch {
             boardError = "Не удалось выбрать получателя. Коснись другого игрока."
         }
@@ -215,12 +215,12 @@ struct BoardView: View {
     }
 
     private func actionControls(_ action: Action) -> some View {
-        let canConfirm = action.type != .pass || action.to != nil
+        let canConfirm = !action.isTransfer || action.to != nil
         return HStack(spacing: 0) {
             iconButton("xmark", "Отменить действие") { workingSession?.cancelPendingStep() }
             Spacer(minLength: 0)
-            if action.type == .pass {
-                Text(action.to.map { "№\(action.player) → №\($0) · Передача" } ?? "Выбери получателя")
+            if action.isTransfer {
+                Text(action.to.map { "№\(action.player) → №\($0) · \(action.type == .handoff ? "Хэндоф" : "Передача")" } ?? "Выбери получателя")
                     .font(BoardStyle.caption)
                     .foregroundStyle(palette.strongAccent)
             } else if action.type == .dribble {
@@ -345,13 +345,22 @@ struct BoardView: View {
                     .buttonStyle(.plain)
                 } else if hasBall && canStartAction {
                     Button {
-                        beginPass(by: id)
+                        beginTransfer(by: id)
                     } label: {
                         Label("Передача", systemImage: "arrow.right")
                             .frame(maxWidth: .infinity, minHeight: BoardStyle.touchSize, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    Button {
+                        beginTransfer(by: id, type: .handoff)
+                    } label: {
+                        Label("Хэндоф · до \(Int(Frame.handoffRadius)) м", systemImage: "line.diagonal")
+                            .frame(maxWidth: .infinity, minHeight: BoardStyle.touchSize, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(courtFrame.recipients(for: Action(type: .handoff, player: id, path: nil, to: nil)).isEmpty)
                 }
             }
             .padding(.horizontal, BoardStyle.inset)

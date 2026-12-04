@@ -166,13 +166,13 @@ final class PlayTests: XCTestCase {
         let sample = try BundledPlaySource.load()
         var session = try makeSession(from: sample)
         let start = try XCTUnwrap(session.frames.last)
-        try session.beginPass(by: 1)
+        try session.beginTransfer(by: 1)
         XCTAssertNil(session.pendingStep?.current?.to)
         XCTAssertThrowsError(try session.confirmPendingStep())
 
-        try session.choosePassRecipient(4)
+        try session.chooseTransferRecipient(4)
         XCTAssertEqual(session.pendingStep?.current?.to, 4)
-        try session.choosePassRecipient(2)
+        try session.chooseTransferRecipient(2)
         XCTAssertEqual(session.pendingStep?.current?.to, 2)
         XCTAssertEqual(session.frames, [start])
         XCTAssertTrue(session.play.actions.isEmpty)
@@ -190,27 +190,27 @@ final class PlayTests: XCTestCase {
         XCTAssertNil(pass.path)
         XCTAssertEqual(try document.frames(), session.frames)
 
-        XCTAssertThrowsError(try session.beginPass(by: 1))
-        XCTAssertNoThrow(try session.beginPass(by: 2))
+        XCTAssertThrowsError(try session.beginTransfer(by: 1))
+        XCTAssertNoThrow(try session.beginTransfer(by: 2))
     }
 
     func testInvalidPassChoicesAndCancellationPreserveTheCurrentFrame() throws {
         let sample = try BundledPlaySource.load()
         var empty = try PlaySession.newBoard(court: sample.court)
-        XCTAssertThrowsError(try empty.beginPass(by: 1))
+        XCTAssertThrowsError(try empty.beginTransfer(by: 1))
         XCTAssertNil(empty.pendingStep)
 
         var session = try makeSession(from: sample)
         let frames = session.frames
-        XCTAssertThrowsError(try session.beginPass(by: 2))
-        XCTAssertThrowsError(try session.choosePassRecipient(4))
+        XCTAssertThrowsError(try session.beginTransfer(by: 2))
+        XCTAssertThrowsError(try session.chooseTransferRecipient(4))
         XCTAssertNil(session.pendingStep)
 
-        try session.beginPass(by: 1)
-        try session.choosePassRecipient(4)
-        XCTAssertThrowsError(try session.beginPass(by: 1))
+        try session.beginTransfer(by: 1)
+        try session.chooseTransferRecipient(4)
+        XCTAssertThrowsError(try session.beginTransfer(by: 1))
         for invalid in [1, 6] {
-            XCTAssertThrowsError(try session.choosePassRecipient(invalid))
+            XCTAssertThrowsError(try session.chooseTransferRecipient(invalid))
             XCTAssertEqual(session.pendingStep?.current?.to, 4)
         }
         session.cancelPendingStep()
@@ -271,6 +271,41 @@ final class PlayTests: XCTestCase {
                 XCTAssertEqual(error as? PlayError, .invalid)
             }
         }
+    }
+
+    func testHandoffFiltersRecipientsAndCommitsOneFrame() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try makeSession(from: sample)
+        XCTAssertThrowsError(try session.beginTransfer(by: 1, type: .handoff))
+        XCTAssertNil(session.pendingStep)
+
+        session = try PlaySession.newBoard(court: sample.court)
+        for (id, x) in [1: 4.0, 2: 6.0, 3: 3.0, 4: 6.01, 5: 10.0] {
+            session.place(id, at: try XCTUnwrap(Position(x: x, y: 20)))
+        }
+        session.assignBall(to: 1)
+        try session.confirmSetup()
+        let start = try XCTUnwrap(session.frames.last)
+        try session.beginTransfer(by: 1, type: .handoff)
+        let action = try XCTUnwrap(session.pendingStep?.current)
+        XCTAssertEqual(start.recipients(for: action), [2, 3])
+        XCTAssertThrowsError(try session.confirmPendingStep())
+        try session.chooseTransferRecipient(3)
+        XCTAssertThrowsError(try session.chooseTransferRecipient(4))
+        XCTAssertEqual(session.pendingStep?.current?.to, 3)
+        session.cancelPendingStep()
+        XCTAssertEqual(session.frames, [start])
+
+        try session.beginTransfer(by: 1, type: .handoff)
+        try session.chooseTransferRecipient(3)
+        try session.chooseTransferRecipient(2)
+        try session.confirmPendingStep()
+        try session.confirmPendingStep()
+        XCTAssertEqual(session.frames, [start, Frame(players: start.players, owner: 2)])
+        let decoded = try PlayJSON.decode(PlayJSON.encode(session.play))
+        XCTAssertEqual(decoded.actions.count, 1)
+        XCTAssertEqual(decoded.actions.first?.members.first?.type, .handoff)
+        XCTAssertEqual(try decoded.frames(), session.frames)
     }
 
     func testGroupedHandoffChecksDistanceAtBothEnds() throws {

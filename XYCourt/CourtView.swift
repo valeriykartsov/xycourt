@@ -7,10 +7,10 @@ struct CourtView: View {
     let contextOpen: Bool
     var placement: Placement?
     var draftMovement: Action?
-    var draftPass: Action?
+    var draftTransfer: Action?
     var confirmedActions: [Action] = []
     var onMovement: ((Int, [Position]) -> Void)?
-    var onPassRecipient: ((Int) -> Void)?
+    var onTransferRecipient: ((Int) -> Void)?
     var onRouteEdit: (([Position]) -> Void)?
     let onPlayerHold: (Int) -> Void
 
@@ -30,6 +30,8 @@ struct CourtView: View {
         var points: [CGPoint]
     }
 
+    private var recipients: Set<Int> { draftTransfer.map { frame.recipients(for: $0) } ?? [] }
+
     var body: some View {
         GeometryReader { geo in
             let courtHeight = max(0, geo.size.height - (placement == nil ? 0 : BoardStyle.touchSize))
@@ -44,7 +46,8 @@ struct CourtView: View {
             let visiblePath = routePreview ?? preview?.points ?? draftPath
             let destination = visiblePath?.last
             let trayPlayers = trayCenters(width: geo.size.width, courtHeight: courtHeight)
-            let area = CourtGestureArea(bounds: bounds, players: players,
+            let area = CourtGestureArea(bounds: bounds, players: draftTransfer?.type == .handoff
+                                        ? players.filter { recipients.contains($0.key) } : players,
                                         trayPlayers: trayPlayers.filter { players[$0.key] == nil },
                                         route: draftPath.map(CourtRoute.init(points:)))
 
@@ -53,20 +56,20 @@ struct CourtView: View {
                     dotGrid(unit: unit)
                     markings(unit: unit).stroke(palette.courtLine, lineWidth: 1)
                 }
-                .opacity(draftPass == nil ? 1 : 0.34)
+                .opacity(draftTransfer == nil ? 1 : 0.34)
                 .frame(width: width, height: height)
                 .position(x: bounds.midX, y: bounds.midY)
 
                 if let movingPlayer, let visiblePath {
                     actionLine(visiblePath, type: draftMovement?.type ?? (frame.owner == movingPlayer ? .dribble : .move))
-                } else if let draftPass {
-                    passLine(draftPass, players: players)
+                } else if let draftTransfer {
+                    transferLine(draftTransfer, players: players)
                 } else {
                     ForEach(confirmedActions, id: \.player) { action in
                         if let path = action.path {
                             actionLine(path.map { screenPoint($0, in: bounds) }, type: action.type)
-                        } else if action.type == .pass {
-                            passLine(action, players: players)
+                        } else if action.isTransfer {
+                            transferLine(action, players: players)
                         }
                     }
                 }
@@ -75,6 +78,15 @@ struct CourtView: View {
                     if let center = players[id], placementPreview?.player != id {
                         player(id)
                             .position(id == movingPlayer ? destination ?? center : center)
+                    }
+                }
+
+                if movingPlayer == nil {
+                    ForEach(draftTransfer.map { [$0] } ?? confirmedActions, id: \.player) { action in
+                        if action.type == .handoff, let recipient = action.to,
+                           let start = players[action.player], let end = players[recipient] {
+                            handoffContact(from: start, to: end)
+                        }
                     }
                 }
 
@@ -102,7 +114,7 @@ struct CourtView: View {
                     CourtTouchSurface(area: area, placingPlayers: placement != nil) { handle($0, in: area) }
                         .id([bounds.minX, bounds.minY, width, height])
                         .id(draftMovement != nil)
-                        .id(draftPass != nil)
+                        .id(draftTransfer != nil)
                         .accessibilityHidden(true)
                 }
             }
@@ -124,9 +136,9 @@ struct CourtView: View {
     }
 
     private func handle(_ event: CourtGesture.Event, in area: CourtGestureArea) {
-        if let draftPass {
-            if case let .tap(id?) = event, id != draftPass.player {
-                onPassRecipient?(id)
+        if draftTransfer != nil {
+            if case let .tap(id?) = event, recipients.contains(id) {
+                onTransferRecipient?(id)
             }
             return
         }
@@ -195,15 +207,30 @@ struct CourtView: View {
     }
 
     @ViewBuilder
-    private func passLine(_ action: Action, players: [Int: CGPoint]) -> some View {
+    private func transferLine(_ action: Action, players: [Int: CGPoint]) -> some View {
         if let recipient = action.to, let start = players[action.player], let end = players[recipient] {
-            actionLine([start, end], type: .pass)
+            actionLine([start, end], type: action.type)
         }
+    }
+
+    private func handoffContact(from start: CGPoint, to end: CGPoint) -> some View {
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let distance = hypot(dx, dy)
+        let normal = distance > 0 ? CGPoint(x: -dy / distance, y: dx / distance) : CGPoint(x: 0, y: -1)
+        let center = CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2)
+        return Path { path in
+            path.move(to: CGPoint(x: center.x - normal.x * 20, y: center.y - normal.y * 20))
+            path.addLine(to: CGPoint(x: center.x + normal.x * 20, y: center.y + normal.y * 20))
+        }
+        .stroke(palette.highlight, style: StrokeStyle(lineWidth: 2.9, lineCap: .round))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func actionLine(_ points: [CGPoint], type: Action.Kind) -> some View {
         let isPass = type == .pass
-        let color = isPass || type == .dribble ? palette.highlight : palette.ink
+        let color = isPass || type == .handoff || type == .dribble ? palette.highlight : palette.ink
         return Canvas { context, _ in
             let points = CourtRoute.smoothed(points)
             guard let start = points.first else { return }
@@ -228,6 +255,7 @@ struct CourtView: View {
                 let dy = (to.y - from.y) / distance
                 let tip = CGPoint(x: to.x - dx * distanceFromEnd, y: to.y - dy * distanceFromEnd)
                 var marker = Path()
+                if type == .handoff { break }
                 if type == .screen {
                     marker.move(to: CGPoint(x: tip.x - dy * 10, y: tip.y + dx * 10))
                     marker.addLine(to: CGPoint(x: tip.x + dy * 10, y: tip.y - dx * 10))
@@ -240,7 +268,7 @@ struct CourtView: View {
                 break
             }
 
-            if !isPass {
+            if !isPass && type != .handoff {
                 let origin = Path(CGRect(x: start.x - 3.5, y: start.y - 3.5, width: 7, height: 7))
                 context.fill(origin, with: .color(palette.background))
                 context.stroke(origin, with: .color(color), lineWidth: 1.5)
@@ -314,10 +342,10 @@ struct CourtView: View {
     @ViewBuilder
     private func player(_ id: Int) -> some View {
         let hasBall = frame.owner == id
-        let isRecipient = draftPass.map { $0.player != id } ?? false
-        let isSelected = draftPass == nil
+        let isRecipient = recipients.contains(id)
+        let isSelected = draftTransfer == nil
             ? id == (placementPreview?.player ?? preview?.player ?? draftMovement?.player ?? selectedPlayer)
-            : draftPass?.to == id
+            : draftTransfer?.to == id
         let halfSize = BoardStyle.playerSize / 2
         let marker = Text(String(id))
             .font(BoardStyle.playerNumber)
@@ -348,14 +376,14 @@ struct CourtView: View {
             .accessibilityLabel("Игрок \(id)" + (hasBall ? ", с мячом" : ""))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
 
-        if draftPass != nil {
+        if draftTransfer != nil {
             if isRecipient {
                 marker
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityHint("Выбрать получателем передачи")
-                    .accessibilityAction { onPassRecipient?(id) }
+                    .accessibilityHint("Выбрать получателем")
+                    .accessibilityAction { onTransferRecipient?(id) }
             } else {
-                marker
+                marker.opacity(hasBall ? 1 : 0.35)
             }
         } else if let placement {
             marker

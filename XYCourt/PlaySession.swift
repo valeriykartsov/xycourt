@@ -70,20 +70,20 @@ struct PlaySession {
         pendingStep = nil
     }
 
-    mutating func beginPass(by player: Int) throws {
+    mutating func beginTransfer(by player: Int, type: Action.Kind = .pass) throws {
         guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
-        guard pendingStep == nil, frame.owner == player, frame.players[player] != nil else {
+        let action = Action(type: type, player: player, path: nil, to: nil)
+        guard pendingStep == nil, !frame.recipients(for: action).isEmpty else {
             throw PlayError.invalid
         }
-        let action = Action(type: .pass, player: player, path: nil, to: nil)
         pendingStep = PendingStep(queued: [], current: action)
     }
 
-    mutating func choosePassRecipient(_ player: Int) throws {
-        guard let pendingStep, let current = pendingStep.current, current.type == .pass else {
+    mutating func chooseTransferRecipient(_ player: Int) throws {
+        guard let pendingStep, let current = pendingStep.current, current.isTransfer else {
             throw PlayError.invalid
         }
-        let action = Action(type: .pass, player: current.player, path: nil, to: player)
+        let action = Action(type: current.type, player: current.player, path: nil, to: player)
         try updateValidatedDraft(action, queued: pendingStep.queued)
     }
 
@@ -123,7 +123,7 @@ struct PlaySession {
         guard play.confirmed, let lastFrame = frames.last else {
             throw PlaySessionError.setupRequired
         }
-        guard let current = pendingStep.current, current.type != .pass || current.to != nil else {
+        guard let current = pendingStep.current, !current.isTransfer || current.to != nil else {
             throw PlaySessionError.incompleteStep
         }
 
