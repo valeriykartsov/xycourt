@@ -109,6 +109,59 @@ final class PlayTests: XCTestCase {
         XCTAssertEqual(session.play.actions.count, sample.actions.count)
     }
 
+    func testRevisedScreenKeepsQueuedOrderAndRoundTripsInJSON() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try makeSession(from: sample)
+        let members = sample.actions[0].members
+        let queued = members.filter { $0.player != 4 }.reversed()
+        session.pendingStep = PendingStep(queued: Array(queued), current: members.first { $0.player == 4 })
+        let start = try XCTUnwrap(session.frames.last?.players[4])
+        let bend = try XCTUnwrap(Position(x: 5, y: 16))
+        let end = try XCTUnwrap(Position(x: 5, y: 20))
+        let originalFrames = session.frames
+
+        try session.reviseMovement(path: [start, bend, end], type: .screen)
+        try session.reviseMovement(type: .move)
+        try session.reviseMovement(type: .screen)
+        XCTAssertThrowsError(try session.reviseMovement(path: [end, start]))
+        XCTAssertThrowsError(try session.reviseMovement(type: .pass))
+        XCTAssertEqual(session.pendingStep?.current?.path, [start, bend, end])
+        XCTAssertEqual(session.pendingStep?.current?.type, .screen)
+        XCTAssertEqual(session.frames, originalFrames)
+        XCTAssertTrue(session.play.actions.isEmpty)
+
+        try session.confirmPendingStep()
+        let stored = try PlayJSON.decode(PlayJSON.encode(session.play))
+        XCTAssertEqual(stored.actions.count, 1)
+        XCTAssertEqual(stored.actions[0].members.map(\.player), [1, 2, 4])
+        XCTAssertEqual(stored.actions[0].members.last?.type, .screen)
+        XCTAssertEqual(stored.actions[0].members.last?.path, [start, bend, end])
+        XCTAssertEqual(session.frames.count, 2)
+        XCTAssertEqual(session.frames.last?.players[4], end)
+        XCTAssertEqual(session.frames.last?.owner, 4)
+        XCTAssertEqual(try stored.frames(), session.frames)
+    }
+
+    func testDribbleRouteCanBeRevisedAndCancelledButCannotBecomeScreen() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try PlaySession(play: sample)
+        let originalFrames = session.frames
+        let start = try XCTUnwrap(originalFrames.last?.players[3])
+        let end = try XCTUnwrap(Position(x: 15, y: 28))
+        let movedEnd = try XCTUnwrap(Position(x: 0, y: 28))
+        try session.draftMovement(by: 3, along: [start, end])
+        try session.reviseMovement(path: [start, movedEnd])
+        XCTAssertThrowsError(try session.reviseMovement(path: [start, start]))
+        XCTAssertThrowsError(try session.reviseMovement(type: .screen))
+        XCTAssertEqual(session.pendingStep?.current?.type, .dribble)
+        XCTAssertEqual(session.pendingStep?.current?.path, [start, movedEnd])
+
+        session.cancelPendingStep()
+        try session.confirmPendingStep()
+        XCTAssertEqual(session.frames, originalFrames)
+        XCTAssertEqual(session.play.actions.count, sample.actions.count)
+    }
+
     func testGroupProducesOneFrameAndPassFollowsReceiver() throws {
         let play = try BundledPlaySource.load()
         let frames = try play.frames()

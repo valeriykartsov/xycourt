@@ -72,13 +72,29 @@ struct PlaySession {
 
     mutating func draftMovement(by player: Int, along path: [Position]) throws {
         guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
-        guard pendingStep == nil, let end = path.last,
-              path.dropLast().contains(where: { $0 != end }) else { throw PlayError.invalid }
+        guard pendingStep == nil else { throw PlayError.invalid }
 
         let action = Action(type: frame.owner == player ? .dribble : .move,
                             player: player, path: path, to: nil)
-        _ = try frame.applying([action])
-        pendingStep = PendingStep(queued: [], current: action)
+        try updateMovementDraft(action, queued: [])
+    }
+
+    mutating func reviseMovement(path: [Position]? = nil, type: Action.Kind? = nil) throws {
+        guard let pendingStep, let current = pendingStep.current, current.isMovement else {
+            throw PlayError.invalid
+        }
+        let revised = Action(type: type ?? current.type, player: current.player,
+                             path: path ?? current.path, to: nil)
+        try updateMovementDraft(revised, queued: pendingStep.queued)
+    }
+
+    private mutating func updateMovementDraft(_ action: Action, queued: [Action]) throws {
+        guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
+        guard action.isMovement, let path = action.path, let end = path.last,
+              path.dropLast().contains(where: { $0 != end }) else { throw PlayError.invalid }
+        let step = try Step(members: queued + [action])
+        _ = try frame.applying(step.members)
+        pendingStep = PendingStep(queued: queued, current: action)
     }
 
     mutating func confirmPendingStep() throws {

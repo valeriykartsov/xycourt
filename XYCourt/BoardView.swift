@@ -24,10 +24,13 @@ struct BoardView: View {
     private var index: Int { min(max(workingSession == nil ? selected : workingIndex, 0), frames.count - 1) }
     private var setup: SetupDraft? { editing ? activeSession.setupDraft : nil }
     private var courtFrame: Frame { setup?.frame ?? frames[index] }
-    private var draftMovement: Action? { editing ? activeSession.pendingStep?.current : nil }
+    private var draftMovement: Action? {
+        guard editing, let action = activeSession.pendingStep?.current, action.isMovement else { return nil }
+        return action
+    }
     private var confirmedMovements: [Action] {
         guard index > 0 else { return [] }
-        return play.actions[index - 1].members.filter { $0.type == .move || $0.type == .dribble }
+        return play.actions[index - 1].members.filter(\.isMovement)
     }
     private var canDrawMovement: Bool { editing && play.confirmed && index == frames.count - 1 }
 
@@ -72,11 +75,24 @@ struct BoardView: View {
                           CourtView.Placement(onPlace: { workingSession?.place($0, at: $1) },
                                               onAssignBall: { workingSession?.assignBall(to: $0) })
                       }, draftMovement: draftMovement, confirmedMovements: confirmedMovements,
-                      onMovement: canDrawMovement ? draftMovementByPlayer : nil) { contextPlayer = $0 }
+                      onMovement: canDrawMovement ? draftMovementByPlayer : nil,
+                      onRouteEdit: { reviseMovement(path: $0) }) { contextPlayer = $0 }
                 .id(index)
                 .id(editing)
                 .id(setup != nil)
                 .id(boardGeneration)
+                .overlay(alignment: .top) {
+                    if draftMovement != nil {
+                        Text("Тяни линию для изгиба, фишку — для переноса конца")
+                            .font(BoardStyle.caption)
+                            .multilineTextAlignment(.center)
+                            .padding(6)
+                            .foregroundStyle(palette.background)
+                            .background(palette.ink)
+                            .padding(.top, 6)
+                            .allowsHitTesting(false)
+                    }
+                }
             if let setup {
                 setupControls(setup)
             } else {
@@ -164,14 +180,27 @@ struct BoardView: View {
         }
     }
 
+    private func reviseMovement(path: [Position]? = nil, type: Action.Kind? = nil) {
+        do {
+            try workingSession?.reviseMovement(path: path, type: type)
+        } catch {
+            boardError = "Не удалось изменить траекторию. Предыдущий путь остался в черновике."
+        }
+    }
+
     private func movementControls(_ action: Action) -> some View {
         HStack(spacing: 0) {
             iconButton("xmark", "Отменить действие") { workingSession?.cancelPendingStep() }
-            Spacer(minLength: BoardStyle.inset)
-            Text("№\(action.player) · \(action.type == .dribble ? "Дриблинг" : "Движение")")
-                .font(BoardStyle.caption)
-                .foregroundStyle(action.type == .dribble ? palette.strongAccent : palette.ink)
-            Spacer(minLength: BoardStyle.inset)
+            Spacer(minLength: 0)
+            if action.type == .dribble {
+                Text("№\(action.player) · Дриблинг")
+                    .font(BoardStyle.caption)
+                    .foregroundStyle(palette.strongAccent)
+            } else {
+                movementChoice("Движение", type: .move, selected: action.type == .move)
+                movementChoice("Заслон", type: .screen, selected: action.type == .screen)
+            }
+            Spacer(minLength: 0)
             iconButton("checkmark", "Подтвердить действие") {
                 do {
                     try workingSession?.confirmPendingStep()
@@ -183,6 +212,19 @@ struct BoardView: View {
             .foregroundStyle(palette.background)
             .background(palette.strongAccent)
         }
+    }
+
+    private func movementChoice(_ title: String, type: Action.Kind, selected: Bool) -> some View {
+        Button { reviseMovement(type: type) } label: {
+            Text(title)
+                .font(BoardStyle.caption)
+                .padding(.horizontal, BoardStyle.inset)
+                .frame(minWidth: BoardStyle.touchSize, minHeight: BoardStyle.touchSize)
+                .background(selected ? palette.surface : Color.clear)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func setupControls(_ setup: SetupDraft) -> some View {

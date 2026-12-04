@@ -36,6 +36,10 @@ struct Action: Codable {
     let player: Int
     let path: [Position]?
     let to: Int?
+
+    var isMovement: Bool {
+        type == .move || type == .screen || type == .dribble
+    }
 }
 
 struct Step: Codable {

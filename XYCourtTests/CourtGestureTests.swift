@@ -91,4 +91,52 @@ final class CourtGestureTests: XCTestCase {
         XCTAssertNil(gesture.hold())
         XCTAssertNil(gesture.end(at: start))
     }
+
+    func testBendFromLineAndDragEndpointAreDistinctAndClamped() throws {
+        let start = CGPoint(x: 25, y: 80)
+        let end = CGPoint(x: 105, y: 80)
+        let middle = CGPoint(x: 65, y: 80)
+        let beyondCourt = CGPoint(x: 65, y: 250)
+        let route = CourtRoute(points: [start, end])
+        let bend = try XCTUnwrap(route.target(at: middle))
+        let endpoint = try XCTUnwrap(route.target(at: end))
+        XCTAssertNotEqual(bend, endpoint)
+        XCTAssertEqual(endpoint, .endpoint)
+        XCTAssertNil(route.target(at: CGPoint(x: 65, y: 115)))
+
+        let bent = route.dragging(bend, from: middle, to: beyondCourt).map(area.clamped)
+        XCTAssertEqual(bent.first, start)
+        XCTAssertEqual(bent.last, end)
+        XCTAssertTrue(bent.contains(CGPoint(x: 65, y: area.bounds.maxY)))
+
+        let destination = CGPoint(x: 120, y: 95)
+        XCTAssertEqual(route.dragging(endpoint, from: CGPoint(x: 100, y: 80),
+                                      to: CGPoint(x: 115, y: 95)), [start, destination])
+
+        let fullCourt = CourtRoute(points: [.zero, CGPoint(x: 0, y: 672)])
+        XCTAssertNotNil(fullCourt.target(at: CGPoint(x: 9, y: 350)))
+    }
+
+    func testRouteDragClearsPreviewOnSecondTouchAndCommitsOnlyOnRelease() throws {
+        let start = CGPoint(x: 25, y: 80)
+        let end = CGPoint(x: 105, y: 80)
+        let middle = CGPoint(x: 65, y: 80)
+        let bendTo = CGPoint(x: 65, y: 110)
+        let route = CourtRoute(points: [start, end])
+        let bend = try XCTUnwrap(route.target(at: middle))
+        var area = area
+        area.route = route
+        var gesture = CourtGesture()
+
+        XCTAssertNil(gesture.begin(at: middle, in: area, contacts: 1))
+        XCTAssertFalse(gesture.isWaitingForHold)
+        XCTAssertEqual(gesture.move(to: bendTo), .editRoute(bend, from: middle, to: bendTo, finished: false))
+        XCTAssertEqual(gesture.begin(at: end, in: area, contacts: 2), .clearDrag)
+        XCTAssertNil(gesture.end(at: bendTo))
+
+        XCTAssertNil(gesture.begin(at: middle, in: area, contacts: 1))
+        XCTAssertNil(gesture.end(at: middle))
+        XCTAssertNil(gesture.begin(at: end, in: area, contacts: 1))
+        XCTAssertEqual(gesture.end(at: bendTo), .editRoute(.endpoint, from: end, to: bendTo, finished: true))
+    }
 }
