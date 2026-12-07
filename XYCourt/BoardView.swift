@@ -10,6 +10,7 @@ struct BoardView: View {
     @State private var editing = false
     @State private var speed = 1.0
     @State private var showingInfo = false
+    @State private var showingJournal = false
     @State private var contextPlayer: Int?
     @State private var workingSession: PlaySession?
     @State private var workingIndex = 0
@@ -43,7 +44,11 @@ struct BoardView: View {
         guard index > 0 else { return play.confirmed ? "Выход на площадку" : "Пустая доска" }
         let actions = play.actions[index - 1].members
         guard actions.count == 1 else { return "Групповое действие" }
-        switch actions[0].type {
+        return actionTitle(actions[0])
+    }
+
+    private func actionTitle(_ action: Action) -> String {
+        switch action.type {
         case .pass: return "Передача"
         case .handoff: return "Хэндоф"
         case .move: return "Движение"
@@ -72,7 +77,10 @@ struct BoardView: View {
                     iconButton("xmark", "Выйти из редактора") { editing = false }
                         .disabled(pendingStep != nil)
                 }
-                iconButton("list.bullet", "Журнал") {}.disabled(true)
+                iconButton("list.bullet", showingJournal ? "Закрыть журнал" : "Журнал") {
+                    toggleJournal()
+                }
+                .disabled(!play.confirmed || pendingStep != nil)
             }
             Rectangle().fill(palette.separator).frame(height: 1)
             CourtView(frame: courtFrame, palette: palette, editing: editing, contextOpen: contextPlayer != nil,
@@ -89,6 +97,22 @@ struct BoardView: View {
                 .id(editing)
                 .id(setup != nil)
                 .id(boardGeneration)
+                .accessibilityHidden(showingJournal)
+                .overlay(alignment: .trailing) {
+                    if showingJournal {
+                        GeometryReader { geometry in
+                            ZStack(alignment: .trailing) {
+                                Color.black.opacity(0.24)
+                                    .onTapGesture { toggleJournal() }
+                                    .accessibilityHidden(true)
+                                journal
+                                    .frame(width: geometry.size.width * 0.86)
+                                    .transition(.move(edge: .trailing))
+                            }
+                        }
+                        .clipped()
+                    }
+                }
                 .overlay(alignment: .top) {
                     if draftMovement != nil {
                         Text("Тяни линию для изгиба, фишку — для переноса конца")
@@ -142,6 +166,80 @@ struct BoardView: View {
         }
     }
 
+    private func toggleJournal() {
+        withAnimation(.easeInOut(duration: 0.2)) { showingJournal.toggle() }
+    }
+
+    private var journal: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Действия").font(BoardStyle.title).accessibilityAddTraits(.isHeader)
+                Spacer()
+                iconButton("xmark", "Закрыть панель действий", action: toggleJournal)
+            }
+            .padding(.leading, BoardStyle.inset)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        journalRow(0, members: [])
+                        ForEach(play.actions.indices, id: \.self) { offset in
+                            journalRow(offset + 1, members: play.actions[offset].members)
+                        }
+                    }
+                }
+                .onAppear { proxy.scrollTo(index, anchor: .center) }
+                .onChange(of: index) {
+                    proxy.scrollTo(index, anchor: .center)
+                }
+            }
+        }
+        .background(palette.background)
+        .accessibilityAction(.escape) { toggleJournal() }
+    }
+
+    private func journalRow(_ frameIndex: Int, members: [Action]) -> some View {
+        let isSelected = frameIndex == index
+        return Button {
+            selectFrame(frameIndex)
+        } label: {
+            HStack(alignment: .top, spacing: BoardStyle.inset) {
+                Text((frameIndex + 1).formatted(.number.precision(.integerLength(2...))))
+                    .font(BoardStyle.caption)
+                    .foregroundStyle(palette.strongAccent)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let action = members.first, members.count == 1 {
+                        Text(journalDescription(action))
+                    } else {
+                        Text(members.isEmpty ? "Выход на площадку" : "Групповое действие")
+                            .font(BoardStyle.title)
+                        ForEach(members, id: \.player) { action in
+                            Text(journalDescription(action)).font(BoardStyle.caption)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                if isSelected {
+                    Image(systemName: "checkmark").foregroundStyle(palette.strongAccent)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(BoardStyle.inset)
+            .frame(minHeight: BoardStyle.touchSize)
+            .background(isSelected ? palette.surface : palette.background)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) { palette.separator.frame(height: 1) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .id(frameIndex)
+    }
+
+    private func journalDescription(_ action: Action) -> String {
+        let description = "№\(action.player) \(actionTitle(action))"
+        return action.to.map { "\(description) → №\($0)" } ?? description
+    }
+
     private var timeline: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
@@ -172,6 +270,7 @@ struct BoardView: View {
     }
 
     private func enterEditor() {
+        showingJournal = false
         selectFrame(frames.count - 1)
         editing = true
     }
@@ -347,6 +446,7 @@ struct BoardView: View {
     }
 
     private func createBoard() {
+        showingJournal = false
         do {
             workingSession = try PlaySession.newBoard(court: session.play.court)
             workingIndex = 0
