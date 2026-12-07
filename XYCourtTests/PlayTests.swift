@@ -2,6 +2,85 @@ import XCTest
 @testable import XYCourt
 
 final class PlayTests: XCTestCase {
+    func testReplacingFirstMemberOfLastGroupKeepsOrderAndFrameCount() throws {
+        let demo = try BundledPlaySource.load()
+        let group = try XCTUnwrap(demo.actions.first)
+        let original = demo.withActions([group])
+        var session = try PlaySession(play: original)
+        let start = try XCTUnwrap(session.frames.first?.players[4])
+        let end = try XCTUnwrap(Position(x: 7, y: 19))
+
+        try session.beginLastStepEdit(at: 1, player: 4)
+        XCTAssertFalse(try XCTUnwrap(session.pendingStep).canAddParallel)
+        try session.reviseMovement(path: [start, end])
+        XCTAssertEqual(try PlayJSON.encode(session.play), try PlayJSON.encode(original))
+        try session.confirmPendingStep()
+
+        XCTAssertEqual(session.frames.count, 2)
+        XCTAssertEqual(session.play.actions.count, 1)
+        XCTAssertEqual(session.play.actions.first?.members.map(\.player), [4, 2, 1])
+        XCTAssertEqual(session.frames.last?.players[4], end)
+        XCTAssertEqual(session.frames.last?.owner, 4)
+        let decoded = try PlayJSON.decode(PlayJSON.encode(session.play))
+        XCTAssertEqual(decoded.actions.first?.members.map(\.player), [4, 2, 1])
+        XCTAssertEqual(try decoded.frames(), session.frames)
+    }
+
+    func testRevisingLastPassUsesInputOwnerAndCancelKeepsConfirmedHistory() throws {
+        let demo = try BundledPlaySource.load()
+        let group = try XCTUnwrap(demo.actions.first)
+        let original = demo.withActions([group])
+        var session = try PlaySession(play: original)
+        let frames = session.frames
+
+        try session.beginLastStepEdit(at: 1, player: 1)
+        XCTAssertEqual(session.pendingInputFrame, frames[0])
+        try session.chooseTransferRecipient(2)
+        session.cancelPendingStep()
+        XCTAssertEqual(session.frames, frames)
+        XCTAssertEqual(try PlayJSON.encode(session.play), try PlayJSON.encode(original))
+
+        try session.beginLastStepEdit(at: 1, player: 1)
+        try session.chooseTransferRecipient(2)
+        try session.confirmPendingStep()
+        XCTAssertEqual(session.frames.count, 2)
+        XCTAssertEqual(session.frames.last?.owner, 2)
+        XCTAssertEqual(session.frames.last?.players[2], frames[1].players[2])
+    }
+
+    func testInvalidLastHandoffEditKeepsTheDraftAndHistory() throws {
+        let demo = try BundledPlaySource.load()
+        let original = demo.withActions(Array(demo.actions.prefix(3)))
+        var session = try PlaySession(play: original)
+        let frames = session.frames
+
+        try session.beginLastStepEdit(at: 3, player: 4)
+        XCTAssertThrowsError(try session.chooseTransferRecipient(1))
+        XCTAssertEqual(session.pendingStep?.current?.to, 3)
+        XCTAssertEqual(session.frames, frames)
+        XCTAssertEqual(try PlayJSON.encode(session.play), try PlayJSON.encode(original))
+    }
+
+    func testHistoryCommandsRejectEarlyFramesSetupAndAnOpenDraft() throws {
+        let demo = try BundledPlaySource.load()
+        var session = try PlaySession(play: demo)
+        let frames = session.frames
+        XCTAssertThrowsError(try session.beginLastStepEdit(at: 1, player: 4))
+        XCTAssertThrowsError(try session.removeLastStep(at: 1))
+        XCTAssertThrowsError(try session.beginLastStepEdit(at: 5, player: 4))
+
+        try session.beginLastStepEdit(at: 5, player: 3)
+        XCTAssertThrowsError(try session.removeLastStep(at: 5))
+        XCTAssertThrowsError(try session.beginLastStepEdit(at: 5, player: 3))
+        XCTAssertNotNil(session.pendingStep)
+        XCTAssertEqual(session.frames, frames)
+
+        var setupOnly = try makeSession(from: demo)
+        XCTAssertThrowsError(try setupOnly.removeLastStep(at: 0))
+        XCTAssertThrowsError(try setupOnly.beginLastStepEdit(at: 0, player: 1))
+        XCTAssertEqual(setupOnly.frames, [frames[0]])
+    }
+
     func testIncompleteSetupKeepsTheDraftAndEmptyDocument() throws {
         let sample = try BundledPlaySource.load()
         var session = try PlaySession.newBoard(court: sample.court)
@@ -635,6 +714,22 @@ final class PlayTests: XCTestCase {
         XCTAssertThrowsError(try PlayJSON.encode(demo.appending(duplicate))) { error in
             XCTAssertEqual(error as? PlayError, .invalid)
         }
+    }
+
+    func testRemovingLastGroupRestoresStartingFrame() throws {
+        let demo = try BundledPlaySource.load()
+        let group = try XCTUnwrap(demo.actions.first)
+        var session = try PlaySession(play: demo.withActions([group]))
+        let startingFrame = try XCTUnwrap(session.frames.first)
+
+        XCTAssertEqual(group.members.count, 3)
+        XCTAssertEqual(startingFrame.owner, 1)
+        XCTAssertEqual(session.frames.last?.owner, 4)
+
+        try session.removeLastStep(at: 1)
+
+        XCTAssertTrue(session.play.actions.isEmpty)
+        XCTAssertEqual(session.frames, [startingFrame])
     }
 
     private func jsonObject(_ data: Data) throws -> [String: Any] {

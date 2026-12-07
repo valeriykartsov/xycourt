@@ -1,11 +1,27 @@
 struct PendingStep {
     let queued: [Action]
     let current: Action?
+    let replacementIndex: Int?
+
+    init(queued: [Action], current: Action?, replacementIndex: Int? = nil) {
+        self.queued = queued
+        self.current = current
+        self.replacementIndex = replacementIndex
+    }
 
     var queuedPlayers: Set<Int> { Set(queued.map(\.player)) }
     var count: Int { queued.count + (current == nil ? 0 : 1) }
     var canConfirm: Bool { current.map { !$0.isTransfer || $0.to != nil } ?? false }
-    var canAddParallel: Bool { canConfirm && count < SetupDraft.playerNumbers.count }
+    var canAddParallel: Bool {
+        replacementIndex == nil && canConfirm && count < SetupDraft.playerNumbers.count
+    }
+
+    func members(with action: Action) -> [Action] {
+        guard let replacementIndex else { return queued + [action] }
+        var members = queued
+        members.insert(action, at: replacementIndex)
+        return members
+    }
 }
 
 struct SetupDraft {
@@ -39,6 +55,10 @@ struct PlaySession {
     private(set) var frames: [Frame]
     private(set) var setupDraft: SetupDraft?
     var pendingStep: PendingStep?
+
+    var pendingInputFrame: Frame? {
+        pendingStep?.replacementIndex == nil ? frames.last : frames.dropLast().last
+    }
 
     init(play: Play) throws {
         self.play = play
@@ -75,6 +95,26 @@ struct PlaySession {
         pendingStep = nil
     }
 
+    func canChangeLastStep(at frameIndex: Int) -> Bool {
+        pendingStep == nil && frameIndex > 0 && frameIndex == frames.count - 1
+    }
+
+    mutating func beginLastStepEdit(at frameIndex: Int, player: Int) throws {
+        guard canChangeLastStep(at: frameIndex), let lastStep = play.actions.last,
+              let memberIndex = lastStep.members.firstIndex(where: { $0.player == player })
+        else { throw PlayError.invalid }
+
+        var queued = lastStep.members
+        let current = queued.remove(at: memberIndex)
+        pendingStep = PendingStep(queued: queued, current: current, replacementIndex: memberIndex)
+    }
+
+    mutating func removeLastStep(at frameIndex: Int) throws {
+        guard canChangeLastStep(at: frameIndex) else { throw PlayError.invalid }
+        play = play.withActions(Array(play.actions.dropLast()))
+        frames.removeLast()
+    }
+
     mutating func addParallelAction() {
         guard let pendingStep, pendingStep.canAddParallel, let current = pendingStep.current else { return }
         self.pendingStep = PendingStep(queued: pendingStep.queued + [current], current: nil)
@@ -104,7 +144,7 @@ struct PlaySession {
             throw PlayError.invalid
         }
         let action = Action(type: current.type, player: current.player, path: nil, to: player)
-        try updateValidatedDraft(action, queued: pendingStep.queued)
+        try updateValidatedDraft(action, queued: pendingStep.queued, replacementIndex: pendingStep.replacementIndex)
     }
 
     mutating func draftMovement(by player: Int, along path: [Position]) throws {
@@ -122,35 +162,41 @@ struct PlaySession {
         }
         let revised = Action(type: type ?? current.type, player: current.player,
                              path: path ?? current.path, to: nil)
-        try updateMovementDraft(revised, queued: pendingStep.queued)
+        try updateMovementDraft(revised, queued: pendingStep.queued, replacementIndex: pendingStep.replacementIndex)
     }
 
-    private mutating func updateMovementDraft(_ action: Action, queued: [Action]) throws {
+    private mutating func updateMovementDraft(_ action: Action, queued: [Action], replacementIndex: Int? = nil) throws {
         guard action.isMovement, let path = action.path, let end = path.last,
               path.dropLast().contains(where: { $0 != end }) else { throw PlayError.invalid }
-        try updateValidatedDraft(action, queued: queued)
+        try updateValidatedDraft(action, queued: queued, replacementIndex: replacementIndex)
     }
 
-    private mutating func updateValidatedDraft(_ action: Action, queued: [Action]) throws {
-        guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
-        let step = try Step(members: queued + [action])
+    private mutating func updateValidatedDraft(_ action: Action, queued: [Action], replacementIndex: Int?) throws {
+        guard play.confirmed, let frame = pendingInputFrame else { throw PlaySessionError.setupRequired }
+        let draft = PendingStep(queued: queued, current: action, replacementIndex: replacementIndex)
+        let step = try Step(members: draft.members(with: action))
         _ = try frame.applying(step.members)
-        pendingStep = PendingStep(queued: queued, current: action)
+        pendingStep = draft
     }
 
     mutating func confirmPendingStep() throws {
         guard let pendingStep else { return }
-        guard play.confirmed, let lastFrame = frames.last else {
+        guard play.confirmed, let inputFrame = pendingInputFrame else {
             throw PlaySessionError.setupRequired
         }
         guard pendingStep.canConfirm, let current = pendingStep.current else {
             throw PlaySessionError.incompleteStep
         }
 
-        let step = try Step(members: pendingStep.queued + [current])
-        let nextFrame = try lastFrame.applying(step.members)
-        play = play.appending(step)
-        frames.append(nextFrame)
+        let step = try Step(members: pendingStep.members(with: current))
+        let nextFrame = try inputFrame.applying(step.members)
+        if pendingStep.replacementIndex != nil {
+            play = play.withActions(play.actions.dropLast() + [step])
+            frames[frames.count - 1] = nextFrame
+        } else {
+            play = play.appending(step)
+            frames.append(nextFrame)
+        }
         self.pendingStep = nil
     }
 

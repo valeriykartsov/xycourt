@@ -16,6 +16,7 @@ struct BoardView: View {
     @State private var workingIndex = 0
     @State private var boardGeneration = 0
     @State private var showingNewBoardConfirmation = false
+    @State private var showingRemoveStepConfirmation = false
     @State private var boardError: String?
 
     private var palette: BoardPalette { BoardPalette(theme: theme, accent: accent) }
@@ -24,7 +25,13 @@ struct BoardView: View {
     private var frames: [Frame] { activeSession.frames }
     private var index: Int { min(max(workingSession == nil ? selected : workingIndex, 0), frames.count - 1) }
     private var setup: SetupDraft? { editing ? activeSession.setupDraft : nil }
-    private var courtFrame: Frame { setup?.frame ?? frames[index] }
+    private var courtFrame: Frame {
+        if let setup { return setup.frame }
+        if pendingStep?.replacementIndex != nil, let inputFrame = activeSession.pendingInputFrame {
+            return inputFrame
+        }
+        return frames[index]
+    }
     private var pendingStep: PendingStep? { editing ? activeSession.pendingStep : nil }
     private var draftAction: Action? { pendingStep?.current }
     private var draftMovement: Action? {
@@ -57,16 +64,27 @@ struct BoardView: View {
         }
     }
 
+    private var brandTitle: some View {
+        HStack(spacing: 6) {
+            Image(decorative: "BrandIcon")
+                .resizable()
+                .frame(width: 24, height: 24)
+                .clipShape(.rect(cornerRadius: 5))
+            Text("XYCourt").font(BoardStyle.title)
+        }
+        .fixedSize()
+    }
+
     var body: some View {
         VStack(spacing: BoardStyle.inset) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 0) {
-                    Text("XYCourt").font(BoardStyle.title).fixedSize()
+                    brandTitle
                     Spacer(minLength: BoardStyle.inset)
                     headerCommands
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("XYCourt").font(BoardStyle.title)
+                    brandTitle
                     headerCommands
                 }
             }
@@ -157,6 +175,14 @@ struct BoardView: View {
         } message: {
             Text("Текущая рабочая доска будет закрыта.")
         }
+        .alert("Удалить последний шаг?", isPresented: $showingRemoveStepConfirmation) {
+            Button("Отмена", role: .cancel) {}
+            Button("Удалить", role: .destructive, action: removeLastStep)
+        } message: {
+            Text(confirmedActions.count > 1
+                 ? "Группа будет удалена целиком. Доска вернётся к предыдущему шагу."
+                 : "Доска вернётся к предыдущему шагу.")
+        }
         .alert("Не удалось обновить доску", isPresented: Binding(
             get: { boardError != nil }, set: { if !$0 { boardError = nil } }
         )) {
@@ -193,9 +219,49 @@ struct BoardView: View {
                     proxy.scrollTo(index, anchor: .center)
                 }
             }
+            if editing && activeSession.canChangeLastStep(at: index) {
+                journalEditingCommands
+            }
         }
         .background(palette.background)
         .accessibilityAction(.escape) { toggleJournal() }
+    }
+
+    private var journalEditingCommands: some View {
+        VStack(spacing: 0) {
+            Divider()
+            if confirmedActions.count > 1 {
+                Menu {
+                    ForEach(confirmedActions, id: \.player) { action in
+                        Button(journalDescription(action)) { beginLastStepEdit(player: action.player) }
+                    }
+                } label: {
+                    journalCommandLabel("Изменить действие", symbol: "pencil")
+                }
+            } else if let action = confirmedActions.first {
+                Button {
+                    beginLastStepEdit(player: action.player)
+                } label: {
+                    journalCommandLabel("Изменить действие", symbol: "pencil")
+                }
+            }
+            Button(role: .destructive) {
+                showingRemoveStepConfirmation = true
+            } label: {
+                journalCommandLabel("Удалить шаг", symbol: "trash")
+                    .foregroundStyle(palette.strongAccent)
+            }
+        }
+        .buttonStyle(.plain)
+        .background(palette.background)
+    }
+
+    private func journalCommandLabel(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(BoardStyle.caption)
+            .frame(maxWidth: .infinity, minHeight: BoardStyle.touchSize, alignment: .leading)
+            .padding(.horizontal, BoardStyle.inset)
+            .contentShape(Rectangle())
     }
 
     private func journalRow(_ frameIndex: Int, members: [Action]) -> some View {
@@ -275,6 +341,30 @@ struct BoardView: View {
         editing = true
     }
 
+    private func beginLastStepEdit(player: Int) {
+        do {
+            var candidate = activeSession
+            try candidate.beginLastStepEdit(at: index, player: player)
+            workingIndex = index
+            workingSession = candidate
+            contextPlayer = nil
+            toggleJournal()
+        } catch {
+            boardError = "Для правки выбери действие в последнем шаге."
+        }
+    }
+
+    private func removeLastStep() {
+        do {
+            var candidate = activeSession
+            try candidate.removeLastStep(at: index)
+            workingIndex = candidate.frames.count - 1
+            workingSession = candidate
+        } catch {
+            boardError = "Для удаления выбери последний шаг."
+        }
+    }
+
     private func draftMovementByPlayer(_ player: Int, _ path: [Position]) {
         guard canStartAction, activeSession.canStartAction(by: player) else { return }
         do {
@@ -325,22 +415,30 @@ struct BoardView: View {
                     .frame(minHeight: BoardStyle.touchSize)
             }
             HStack(spacing: 0) {
-                iconButton("xmark", draft.count > 1 || draft.current == nil ? "Отменить шаг" : "Отменить действие") {
+                let cancelLabel = if draft.replacementIndex != nil { "Отменить правку" }
+                    else if draft.count > 1 || draft.current == nil { "Отменить шаг" }
+                    else { "Отменить действие" }
+                iconButton("xmark", cancelLabel) {
                     workingSession?.cancelPendingStep()
                 }
                 if draft.current == nil {
                     iconButton("chevron.left", "Назад") { workingSession?.returnToPreviousAction() }
                 }
-                Button {
-                    workingSession?.addParallelAction()
-                } label: {
-                    Text("Параллельное действие")
-                        .frame(maxWidth: .infinity, minHeight: BoardStyle.touchSize)
-                        .contentShape(Rectangle())
+                if draft.replacementIndex == nil {
+                    Button {
+                        workingSession?.addParallelAction()
+                    } label: {
+                        Text("Параллельное действие")
+                            .frame(maxWidth: .infinity, minHeight: BoardStyle.touchSize)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(draft.canAddParallel ? 1 : 0.4)
+                    .disabled(!draft.canAddParallel)
+                } else {
+                    Text("Правка последнего шага")
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.plain)
-                .opacity(draft.canAddParallel ? 1 : 0.4)
-                .disabled(!draft.canAddParallel)
 
                 Button {
                     do {
@@ -362,7 +460,8 @@ struct BoardView: View {
                     .foregroundStyle(draft.canConfirm ? palette.background : palette.ink)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(draft.count > 1 ? "Подтвердить группу" : "Подтвердить действие")
+                .accessibilityLabel(draft.replacementIndex != nil ? "Подтвердить правку"
+                                    : draft.count > 1 ? "Подтвердить группу" : "Подтвердить действие")
                 .accessibilityValue(draft.queued.isEmpty ? "" : "Действий: \(draft.count)")
                 .disabled(!draft.canConfirm)
             }

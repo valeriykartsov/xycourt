@@ -170,8 +170,12 @@ struct Play: Codable {
     }
 
     func appending(_ step: Step) -> Play {
+        withActions(actions + [step])
+    }
+
+    func withActions(_ actions: [Step]) -> Play {
         Play(schemaVersion: schemaVersion, court: court, name: name, players: players,
-             owner: owner, confirmed: confirmed, actions: actions + [step])
+             owner: owner, confirmed: confirmed, actions: actions)
     }
 }
 
