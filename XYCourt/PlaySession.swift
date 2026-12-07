@@ -1,6 +1,11 @@
 struct PendingStep {
     let queued: [Action]
     let current: Action?
+
+    var queuedPlayers: Set<Int> { Set(queued.map(\.player)) }
+    var count: Int { queued.count + (current == nil ? 0 : 1) }
+    var canConfirm: Bool { current.map { !$0.isTransfer || $0.to != nil } ?? false }
+    var canAddParallel: Bool { canConfirm && count < SetupDraft.playerNumbers.count }
 }
 
 struct SetupDraft {
@@ -70,13 +75,28 @@ struct PlaySession {
         pendingStep = nil
     }
 
+    mutating func addParallelAction() {
+        guard let pendingStep, pendingStep.canAddParallel, let current = pendingStep.current else { return }
+        self.pendingStep = PendingStep(queued: pendingStep.queued + [current], current: nil)
+    }
+
+    mutating func returnToPreviousAction() {
+        guard let pendingStep, pendingStep.current == nil, let previous = pendingStep.queued.last else { return }
+        self.pendingStep = PendingStep(queued: Array(pendingStep.queued.dropLast()), current: previous)
+    }
+
+    func canStartAction(by player: Int) -> Bool {
+        pendingStep?.current == nil && pendingStep?.queuedPlayers.contains(player) != true
+    }
+
     mutating func beginTransfer(by player: Int, type: Action.Kind = .pass) throws {
         guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
         let action = Action(type: type, player: player, path: nil, to: nil)
-        guard pendingStep == nil, !frame.recipients(for: action).isEmpty else {
+        let queued = pendingStep?.queued ?? []
+        guard canStartAction(by: player), !frame.recipients(for: action, alongside: queued).isEmpty else {
             throw PlayError.invalid
         }
-        pendingStep = PendingStep(queued: [], current: action)
+        pendingStep = PendingStep(queued: queued, current: action)
     }
 
     mutating func chooseTransferRecipient(_ player: Int) throws {
@@ -89,11 +109,11 @@ struct PlaySession {
 
     mutating func draftMovement(by player: Int, along path: [Position]) throws {
         guard play.confirmed, let frame = frames.last else { throw PlaySessionError.setupRequired }
-        guard pendingStep == nil else { throw PlayError.invalid }
+        guard canStartAction(by: player) else { throw PlayError.invalid }
 
         let action = Action(type: frame.owner == player ? .dribble : .move,
                             player: player, path: path, to: nil)
-        try updateMovementDraft(action, queued: [])
+        try updateMovementDraft(action, queued: pendingStep?.queued ?? [])
     }
 
     mutating func reviseMovement(path: [Position]? = nil, type: Action.Kind? = nil) throws {
@@ -123,7 +143,7 @@ struct PlaySession {
         guard play.confirmed, let lastFrame = frames.last else {
             throw PlaySessionError.setupRequired
         }
-        guard let current = pendingStep.current, !current.isTransfer || current.to != nil else {
+        guard pendingStep.canConfirm, let current = pendingStep.current else {
             throw PlaySessionError.incompleteStep
         }
 

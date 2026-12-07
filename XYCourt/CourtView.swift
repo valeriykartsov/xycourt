@@ -8,6 +8,7 @@ struct CourtView: View {
     var placement: Placement?
     var draftMovement: Action?
     var draftTransfer: Action?
+    var queuedActions: [Action] = []
     var confirmedActions: [Action] = []
     var onMovement: ((Int, [Position]) -> Void)?
     var onTransferRecipient: ((Int) -> Void)?
@@ -30,7 +31,13 @@ struct CourtView: View {
         var points: [CGPoint]
     }
 
-    private var recipients: Set<Int> { draftTransfer.map { frame.recipients(for: $0) } ?? [] }
+    private var recipients: Set<Int> {
+        draftTransfer.map { frame.recipients(for: $0, alongside: queuedActions) } ?? []
+    }
+
+    private func isQueued(_ player: Int) -> Bool {
+        queuedActions.contains { $0.player == player }
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -40,11 +47,18 @@ struct CourtView: View {
             let height = 28 * unit
             let bounds = CGRect(x: (geo.size.width - width) / 2, y: (courtHeight - height) / 2,
                                 width: width, height: height)
-            let players = frame.players.mapValues { screenPoint($0, in: bounds) }
+            let players = displayedPlayers(in: bounds)
             let draftPath = draftMovement?.path?.map { screenPoint($0, in: bounds) }
             let movingPlayer = preview?.player ?? draftMovement?.player
             let visiblePath = routePreview ?? preview?.points ?? draftPath
-            let destination = visiblePath?.last
+            let endpoints = if let movingPlayer, let end = visiblePath?.last {
+                players.merging([movingPlayer: end]) { _, new in new }
+            } else {
+                players
+            }
+            let preparedActions = movingPlayer != nil || draftTransfer != nil || !queuedActions.isEmpty
+                ? queuedActions + (draftTransfer.map { [$0] } ?? [])
+                : confirmedActions
             let trayPlayers = trayCenters(width: geo.size.width, courtHeight: courtHeight)
             let area = CourtGestureArea(bounds: bounds, players: draftTransfer?.type == .handoff
                                         ? players.filter { recipients.contains($0.key) } : players,
@@ -62,31 +76,26 @@ struct CourtView: View {
 
                 if let movingPlayer, let visiblePath {
                     actionLine(visiblePath, type: draftMovement?.type ?? (frame.owner == movingPlayer ? .dribble : .move))
-                } else if let draftTransfer {
-                    transferLine(draftTransfer, players: players)
-                } else {
-                    ForEach(confirmedActions, id: \.player) { action in
-                        if let path = action.path {
-                            actionLine(path.map { screenPoint($0, in: bounds) }, type: action.type)
-                        } else if action.isTransfer {
-                            transferLine(action, players: players)
-                        }
+                }
+                ForEach(preparedActions, id: \.player) { action in
+                    if let path = action.path {
+                        actionLine(path.map { screenPoint($0, in: bounds) }, type: action.type)
+                    } else if action.isTransfer {
+                        transferLine(action, players: endpoints)
                     }
                 }
 
-                ForEach(players.keys.sorted(), id: \.self) { id in
-                    if let center = players[id], placementPreview?.player != id {
+                ForEach(endpoints.keys.sorted(), id: \.self) { id in
+                    if let center = endpoints[id], placementPreview?.player != id {
                         player(id)
-                            .position(id == movingPlayer ? destination ?? center : center)
+                            .position(center)
                     }
                 }
 
-                if movingPlayer == nil {
-                    ForEach(draftTransfer.map { [$0] } ?? confirmedActions, id: \.player) { action in
-                        if action.type == .handoff, let recipient = action.to,
-                           let start = players[action.player], let end = players[recipient] {
-                            handoffContact(from: start, to: end)
-                        }
+                ForEach(preparedActions, id: \.player) { action in
+                    if action.type == .handoff, let recipient = action.to,
+                       let start = endpoints[action.player], let end = endpoints[recipient] {
+                        handoffContact(from: start, to: end)
                     }
                 }
 
@@ -148,11 +157,12 @@ struct CourtView: View {
         }
         switch event {
         case let .tap(id):
-            selectedPlayer = id
+            selectedPlayer = id.flatMap { isQueued($0) ? nil : $0 }
         case let .hold(id):
+            guard !isQueued(id) else { return }
             onPlayerHold(id)
         case let .drag(id, location):
-            guard onMovement != nil else { return }
+            guard onMovement != nil, !isQueued(id) else { return }
             let point = area.clamped(location)
             if let last = preview?.points.last {
                 if hypot(point.x - last.x, point.y - last.y) >= 2 {
@@ -163,7 +173,8 @@ struct CourtView: View {
             }
         case let .drop(id, location):
             defer { preview = nil }
-            guard let onMovement, let start = frame.players[id], let center = area.players[id] else { return }
+            guard let onMovement, !isQueued(id), let start = frame.players[id],
+                  let center = area.players[id] else { return }
             let samples = preview.map { Array($0.points.dropFirst()) } ?? []
             let end = area.clamped(location)
             let points = samples + [end]
@@ -199,6 +210,16 @@ struct CourtView: View {
         case .courtTap:
             break
         }
+    }
+
+    private func displayedPlayers(in bounds: CGRect) -> [Int: CGPoint] {
+        var positions = frame.players
+        for action in queuedActions {
+            if let end = action.path?.last {
+                positions[action.player] = end
+            }
+        }
+        return positions.mapValues { screenPoint($0, in: bounds) }
     }
 
     private func screenPoint(_ position: Position, in bounds: CGRect) -> CGPoint {
@@ -345,6 +366,7 @@ struct CourtView: View {
         let isRecipient = recipients.contains(id)
         let isSelected = draftTransfer == nil
             ? id == (placementPreview?.player ?? preview?.player ?? draftMovement?.player ?? selectedPlayer)
+                && !isQueued(id)
             : draftTransfer?.to == id
         let halfSize = BoardStyle.playerSize / 2
         let marker = Text(String(id))
@@ -385,6 +407,9 @@ struct CourtView: View {
             } else {
                 marker.opacity(hasBall ? 1 : 0.35)
             }
+        } else if isQueued(id) {
+            marker.opacity(0.38)
+                .accessibilityHint("Действие уже подготовлено")
         } else if let placement {
             marker
                 .accessibilityAction { placement.onAssignBall(id) }

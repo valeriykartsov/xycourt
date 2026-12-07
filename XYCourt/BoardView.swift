@@ -24,7 +24,8 @@ struct BoardView: View {
     private var index: Int { min(max(workingSession == nil ? selected : workingIndex, 0), frames.count - 1) }
     private var setup: SetupDraft? { editing ? activeSession.setupDraft : nil }
     private var courtFrame: Frame { setup?.frame ?? frames[index] }
-    private var draftAction: Action? { editing ? activeSession.pendingStep?.current : nil }
+    private var pendingStep: PendingStep? { editing ? activeSession.pendingStep : nil }
+    private var draftAction: Action? { pendingStep?.current }
     private var draftMovement: Action? {
         guard let action = draftAction, action.isMovement else { return nil }
         return action
@@ -35,7 +36,7 @@ struct BoardView: View {
         return play.actions[index - 1].members
     }
     private var canStartAction: Bool {
-        editing && play.confirmed && index == frames.count - 1 && activeSession.pendingStep == nil
+        editing && play.confirmed && index == frames.count - 1 && draftAction == nil
     }
 
     private var label: String {
@@ -69,7 +70,7 @@ struct BoardView: View {
                 Spacer(minLength: 0)
                 if editing {
                     iconButton("xmark", "Выйти из редактора") { editing = false }
-                        .disabled(draftAction != nil)
+                        .disabled(pendingStep != nil)
                 }
                 iconButton("list.bullet", "Журнал") {}.disabled(true)
             }
@@ -78,7 +79,9 @@ struct BoardView: View {
                       placement: setup.map { _ in
                           CourtView.Placement(onPlace: { workingSession?.place($0, at: $1) },
                                               onAssignBall: { workingSession?.assignBall(to: $0) })
-                      }, draftMovement: draftMovement, draftTransfer: draftTransfer, confirmedActions: confirmedActions,
+                      }, draftMovement: draftMovement, draftTransfer: draftTransfer,
+                      queuedActions: pendingStep?.queued ?? [],
+                      confirmedActions: pendingStep == nil ? confirmedActions : [],
                       onMovement: canStartAction ? draftMovementByPlayer : nil,
                       onTransferRecipient: chooseTransferRecipient,
                       onRouteEdit: { reviseMovement(path: $0) }) { contextPlayer = $0 }
@@ -102,8 +105,8 @@ struct BoardView: View {
                 setupControls(setup)
             } else {
                 timeline
-                if let draftAction {
-                    actionControls(draftAction)
+                if let pendingStep {
+                    actionControls(pendingStep)
                 } else {
                     controls
                 }
@@ -155,7 +158,7 @@ struct BoardView: View {
                     .frame(minHeight: BoardStyle.touchSize)
                     .accessibilityLabel("Шаг комбинации")
                     .accessibilityValue("\(index + 1) из \(frames.count)")
-                    .disabled(draftAction != nil)
+                    .disabled(pendingStep != nil)
             }
         }
     }
@@ -174,19 +177,19 @@ struct BoardView: View {
     }
 
     private func draftMovementByPlayer(_ player: Int, _ path: [Position]) {
-        guard canStartAction else { return }
+        guard canStartAction, activeSession.canStartAction(by: player) else { return }
         do {
             var candidate = activeSession
             try candidate.draftMovement(by: player, along: path)
             workingIndex = index
             workingSession = candidate
         } catch {
-            boardError = "Не удалось подготовить путь. Перетащи игрока ещё раз."
+            boardError = "Путь не подходит для этого шага. Попробуй другой путь или вернись к предыдущему действию."
         }
     }
 
     private func beginTransfer(by player: Int, type: Action.Kind = .pass) {
-        guard canStartAction else { return }
+        guard canStartAction, activeSession.canStartAction(by: player) else { return }
         contextPlayer = nil
         do {
             var candidate = activeSession
@@ -214,36 +217,74 @@ struct BoardView: View {
         }
     }
 
-    private func actionControls(_ action: Action) -> some View {
-        let canConfirm = !action.isTransfer || action.to != nil
-        return HStack(spacing: 0) {
-            iconButton("xmark", "Отменить действие") { workingSession?.cancelPendingStep() }
-            Spacer(minLength: 0)
+    private func actionControls(_ draft: PendingStep) -> some View {
+        VStack(spacing: 0) {
+            if let action = draft.current {
+                actionDetails(action)
+            } else {
+                Text("Выбери другого игрока")
+                    .frame(minHeight: BoardStyle.touchSize)
+            }
+            HStack(spacing: 0) {
+                iconButton("xmark", draft.count > 1 || draft.current == nil ? "Отменить шаг" : "Отменить действие") {
+                    workingSession?.cancelPendingStep()
+                }
+                if draft.current == nil {
+                    iconButton("chevron.left", "Назад") { workingSession?.returnToPreviousAction() }
+                }
+                Button {
+                    workingSession?.addParallelAction()
+                } label: {
+                    Text("Параллельное действие")
+                        .frame(maxWidth: .infinity, minHeight: BoardStyle.touchSize)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .opacity(draft.canAddParallel ? 1 : 0.4)
+                .disabled(!draft.canAddParallel)
+
+                Button {
+                    do {
+                        try workingSession?.confirmPendingStep()
+                        workingIndex = frames.count - 1
+                    } catch {
+                        boardError = "Шаг остался в черновике. Проверь детали или отмени шаг."
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark")
+                        if !draft.queued.isEmpty {
+                            Text("\(draft.count)")
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(minWidth: BoardStyle.touchSize, minHeight: BoardStyle.touchSize)
+                    .background(draft.canConfirm ? palette.strongAccent : palette.surface)
+                    .foregroundStyle(draft.canConfirm ? palette.background : palette.ink)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(draft.count > 1 ? "Подтвердить группу" : "Подтвердить действие")
+                .accessibilityValue(draft.queued.isEmpty ? "" : "Действий: \(draft.count)")
+                .disabled(!draft.canConfirm)
+            }
+        }
+        .font(BoardStyle.caption)
+    }
+
+    private func actionDetails(_ action: Action) -> some View {
+        HStack(spacing: 0) {
             if action.isTransfer {
                 Text(action.to.map { "№\(action.player) → №\($0) · \(action.type == .handoff ? "Хэндоф" : "Передача")" } ?? "Выбери получателя")
-                    .font(BoardStyle.caption)
                     .foregroundStyle(palette.strongAccent)
             } else if action.type == .dribble {
                 Text("№\(action.player) · Дриблинг")
-                    .font(BoardStyle.caption)
                     .foregroundStyle(palette.strongAccent)
             } else {
                 movementChoice("Движение", type: .move, selected: action.type == .move)
                 movementChoice("Заслон", type: .screen, selected: action.type == .screen)
             }
-            Spacer(minLength: 0)
-            iconButton("checkmark", "Подтвердить действие") {
-                do {
-                    try workingSession?.confirmPendingStep()
-                    workingIndex = frames.count - 1
-                } catch {
-                    boardError = "Действие осталось в черновике. Проверь детали или отмени действие."
-                }
-            }
-            .foregroundStyle(canConfirm ? palette.background : palette.ink)
-            .background(canConfirm ? palette.strongAccent : palette.surface)
-            .disabled(!canConfirm)
         }
+        .frame(minHeight: BoardStyle.touchSize)
     }
 
     private func movementChoice(_ title: String, type: Action.Kind, selected: Bool) -> some View {
@@ -360,7 +401,8 @@ struct BoardView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .disabled(courtFrame.recipients(for: Action(type: .handoff, player: id, path: nil, to: nil)).isEmpty)
+                    .disabled(courtFrame.recipients(for: Action(type: .handoff, player: id, path: nil, to: nil),
+                                                    alongside: pendingStep?.queued ?? []).isEmpty)
                 }
             }
             .padding(.horizontal, BoardStyle.inset)

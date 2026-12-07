@@ -81,12 +81,15 @@ struct Frame: Equatable {
 
     static let handoffRadius: Double = 2
 
-    func recipients(for action: Action) -> Set<Int> {
+    func recipients(for action: Action, alongside queued: [Action] = []) -> Set<Int> {
         guard action.isTransfer, owner == action.player, let sender = players[action.player] else { return [] }
         return Set(players.compactMap { id, position in
-            guard id != action.player,
-                  action.type == .pass || Self.isWithinHandoffRange(sender, position, radius: Self.handoffRadius)
-            else { return nil }
+            guard id != action.player else { return nil }
+            if action.type == .handoff {
+                let end = queued.first { $0.player == id }?.path?.last ?? position
+                guard Self.isWithinHandoffRange(sender, position, radius: Self.handoffRadius),
+                      Self.isWithinHandoffRange(sender, end, radius: Self.handoffRadius) else { return nil }
+            }
             return id
         })
     }

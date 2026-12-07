@@ -368,6 +368,116 @@ final class PlayTests: XCTestCase {
         }
     }
 
+    func testFiveParallelActionsThroughEditorPreserveOrderAndPassToMovingPlayer() throws {
+        let sample = try BundledPlaySource.load()
+        let order = [4, 2, 1, 3, 5]
+        var expected: Frame?
+
+        for players in [order, Array(order.reversed())] {
+            var session = try makeSession(from: sample)
+            let start = try XCTUnwrap(session.frames.last)
+            let destination = try XCTUnwrap(Position(x: 6, y: 19))
+
+            for player in players {
+                if player == 1 {
+                    try session.beginTransfer(by: player)
+                    XCTAssertFalse(try XCTUnwrap(session.pendingStep).canAddParallel)
+                    session.addParallelAction()
+                    XCTAssertEqual(session.pendingStep?.current?.player, 1)
+                    try session.chooseTransferRecipient(4)
+                } else {
+                    let position = try XCTUnwrap(start.players[player])
+                    let end = try XCTUnwrap(Position(x: position.x, y: position.y + 1))
+                    try session.draftMovement(by: player, along: [position, player == 4 ? destination : end])
+                }
+
+                if player != players.last {
+                    XCTAssertTrue(try XCTUnwrap(session.pendingStep).canAddParallel)
+                    session.addParallelAction()
+                    XCTAssertFalse(session.canStartAction(by: player))
+                    XCTAssertThrowsError(try session.confirmPendingStep())
+                }
+                XCTAssertTrue(session.play.actions.isEmpty)
+                XCTAssertEqual(session.frames, [start])
+            }
+
+            let draft = try XCTUnwrap(session.pendingStep)
+            XCTAssertEqual(draft.count, 5)
+            XCTAssertFalse(draft.canAddParallel)
+            session.addParallelAction()
+            try session.confirmPendingStep()
+            try session.confirmPendingStep()
+
+            XCTAssertEqual(session.frames.count, 2)
+            XCTAssertEqual(session.frames.last?.owner, 4)
+            XCTAssertEqual(session.frames.last?.players[4], destination)
+            XCTAssertNil(session.pendingStep)
+            let decoded = try PlayJSON.decode(PlayJSON.encode(session.play))
+            XCTAssertEqual(decoded.actions.count, 1)
+            XCTAssertEqual(decoded.actions.first?.members.map(\.player), players)
+            XCTAssertEqual(try decoded.frames(), session.frames)
+            if let expected {
+                XCTAssertEqual(session.frames.last, expected)
+            } else {
+                expected = session.frames.last
+            }
+        }
+    }
+
+    func testQueuedPlayerCannotActAgainAndCanBeRestoredBeforeCancelling() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try makeSession(from: sample)
+        let start = try XCTUnwrap(session.frames.last)
+        let position = try XCTUnwrap(start.players[1])
+        let end = try XCTUnwrap(Position(x: position.x + 1, y: position.y))
+        try session.draftMovement(by: 1, along: [position, end])
+        session.addParallelAction()
+
+        XCTAssertThrowsError(try session.draftMovement(by: 1, along: [position, end]))
+        XCTAssertThrowsError(try session.beginTransfer(by: 1))
+        XCTAssertEqual(session.pendingStep?.queued.map(\.player), [1])
+        XCTAssertNil(session.pendingStep?.current)
+        session.returnToPreviousAction()
+        XCTAssertEqual(session.pendingStep?.queued.count, 0)
+        XCTAssertEqual(session.pendingStep?.current?.path, [position, end])
+
+        session.addParallelAction()
+        session.cancelPendingStep()
+        XCTAssertNil(session.pendingStep)
+        XCTAssertEqual(session.frames, [start])
+        XCTAssertTrue(session.play.actions.isEmpty)
+        XCTAssertTrue(session.canStartAction(by: 1))
+    }
+
+    func testGroupHandoffRejectsOutOfRangeEndpointAndKeepsTheDraft() throws {
+        let sample = try BundledPlaySource.load()
+        var session = try PlaySession.newBoard(court: sample.court)
+        for (player, position) in sample.players {
+            session.place(player, at: position)
+        }
+        let near = try XCTUnwrap(Position(x: 5, y: 23))
+        let far = try XCTUnwrap(Position(x: 7, y: 23))
+        session.place(2, at: near)
+        session.assignBall(to: 1)
+        try session.confirmSetup()
+        let start = try XCTUnwrap(session.frames.last)
+
+        try session.draftMovement(by: 2, along: [near, far])
+        session.addParallelAction()
+        XCTAssertThrowsError(try session.beginTransfer(by: 1, type: .handoff))
+        XCTAssertEqual(session.pendingStep?.queued.first?.path, [near, far])
+        session.cancelPendingStep()
+
+        try session.beginTransfer(by: 1, type: .handoff)
+        try session.chooseTransferRecipient(2)
+        session.addParallelAction()
+        XCTAssertThrowsError(try session.draftMovement(by: 2, along: [near, far]))
+        XCTAssertEqual(session.pendingStep?.queued.first?.to, 2)
+        XCTAssertNil(session.pendingStep?.current)
+        XCTAssertTrue(session.play.actions.isEmpty)
+        XCTAssertEqual(session.frames, [start])
+    }
+
     func testInvalidGroupStaysInDraftAndCanBeCancelled() throws {
         let sample = try BundledPlaySource.load()
         var session = try makeSession(from: sample)
